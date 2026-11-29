@@ -316,13 +316,9 @@ function preserveStudioState(source){
         onReady?.();`)
     .replace("      compBgImg.src = src;", "      compBgImg.src = src;")
     .replace('        analyzeFloralComposition();\n        renderCompCanvas();','        analyzeFloralComposition();\n        renderCompCanvas();\n        if(!restore)persist();');
-  section('// Load default sample image into Color Studio', 'if (window.lucide)',`const sample=document.getElementById('sampleImgBouquet');
-      if(!colorRequest){
-        if(state.currentImageDataUrl)loadImageToColorStudio(state.currentImageDataUrl,true);
-        else if(!previouslySaved && !readFailed && sample?.src)loadImageToColorStudio(sample.src,true);
-      }
+  section('// Load default sample image into Color Studio', 'if (window.lucide)',`if(!colorRequest && state.currentImageDataUrl)loadImageToColorStudio(state.currentImageDataUrl,true);
       if(!compBgImg.src){
-        const src=state.compSource || state.currentImageDataUrl || (!previouslySaved && !readFailed && sample?.src);
+        const src=state.compSource || state.currentImageDataUrl;
         if(src)loadCompImage(src,true);
       }
       `);

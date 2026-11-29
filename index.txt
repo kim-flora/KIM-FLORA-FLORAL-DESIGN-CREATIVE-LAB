@@ -120,11 +120,6 @@
     </div>
   </div>
 
-  <!-- Sample image used only when no saved Studio data exists -->
-  <div class="hidden" aria-hidden="true">
-    <img id="sampleImgBouquet" src="/sample-bouquet.webp" width="1200" height="896" decoding="async" alt="Sample Bridal Bouquet" />
-  </div>
-
   <!-- Top Header & Navigation -->
   <header class="studio-header sticky top-0 z-40 border-b border-[#E4DFD5]">
     <div class="max-w-[1600px] mx-auto px-4 flex items-center justify-between gap-3 py-2">

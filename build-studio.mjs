@@ -1,6 +1,7 @@
 import './build-smart-selection.mjs';
 import { palettePixelLimit } from './public/color-model.js';
-import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
+import { buildIcons } from './build-icons.mjs';
 import { execFileSync } from 'node:child_process';
 const read = path => readFileSync(path,'utf8');
 const save = (path,data) => writeFileSync('public/'+path,data);
@@ -13,16 +14,14 @@ let html = read('index.txt');
 html = html.replace(
   /(<div id="inlineSavedColorsGrid"[^>]*><\/div>)/,
   `$1
-    <div class="mt-3 space-y-2 text-xs">
+    <div class="legacy-palettes mt-3 space-y-2 text-xs">
       <h3 class="font-semibold">Kho bảng màu phiên bản trước</h3>
       <ul id="legacyPaletteList" class="space-y-2"></ul>
       <p id="legacyPaletteStatus" role="status"></p>
     </div>`
 );
-html = html.replace('</nav>', `
-  <button type="button" id="openContentBackups" class="px-3 py-2 text-xs font-semibold">Kho lưu trực tuyến</button>
-  <span id="contentBackupStatus" class="px-2 text-xs" role="status"></span>
-</nav>`);
+html = replaceRequired(html, '<!--sync-controls-->', `<span id="contentBackupStatus" class="sync-status hidden xl:inline text-[11px] text-[#5F6B64] max-w-[220px] truncate" role="status"></span>
+        <button type="button" id="openContentBackups" class="p-2 rounded-lg bg-white border border-[#E4DFD5] hover:bg-[#EAE5DC]" title="Kho lưu trực tuyến" aria-label="Kho lưu trực tuyến"><i data-lucide="cloud" class="w-3.5 h-3.5"></i></button>`);
 html = html.replace(/<\/body>(?=\s*<\/html>\s*$)/, `
 <dialog id="contentBackupDialog" class="m-auto w-11/12 max-w-md rounded-xl bg-white p-5">
   <form method="dialog"><button class="float-right underline">Đóng</button></form>
@@ -148,16 +147,18 @@ script[1]=script[1].replace('function renderInlineSavedColors() {', () => `
 const start=script[1].indexOf('// ==================== AUTH & PASSWORD MANAGEMENT');
 const end=script[1].indexOf('// ==================== STORAGE & UTILITIES');
 if(start<0||end<start)throw Error('Unexpected Studio authentication layout');
-save('studio-main.js',script[1].slice(0,start)+"const gate = document.getElementById('authGateOverlay');\n    const error = document.getElementById('loginErrorMsg');\n    async function session(body) {\n      const response = await fetch('/api/auth', body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {cache:'no-store'});\n      const data = await response.json();\n      if (!response.ok) throw new Error(data.message || 'Chưa kết nối được Creative Lab.');\n      return data;\n    }\n    let unlocking;\n    function unlock() {\n      unlocking??=openStudio().finally(()=>{unlocking=null;});\n      return unlocking;\n    }\n    async function openStudio() {\n      if(gate.hidden)return;\n      const pending=[];\n      window.dispatchEvent(new CustomEvent('studio:before-ready',{detail:pending}));\n      if((await Promise.all(pending)).some(Boolean))return;\n      error.classList.add('hidden');\n      gate.hidden = true;\n      gate.classList.add('hidden');\n      window.dispatchEvent(new Event('studio:ready'));\n      const tab = new Map([['#projects','projects'],['#du-an-luu-tru','projects'],['#composition','composition'],['#color-studio','color'],['#recipe','recipe'],['#inventory','inventory'],['#moodboard','moodboard']]).get(location.hash);\n      let currentTab;\n      try{currentTab=sessionStorage.getItem('kim-flora-sync-tab');sessionStorage.removeItem('kim-flora-sync-tab');}catch{}\n      const active=[...document.querySelectorAll('#mainNav [data-tab]')].find(button=>button.dataset.tab===(currentTab||tab));\n      active?.click();\n    }\n    window.addEventListener('load',()=>session().then(data=>{if(data.signedIn)return unlock();}).catch(e=>{error.textContent=e.message;error.classList.remove('hidden');}));\n    document.getElementById('loginForm').onsubmit=async event=>{\n      event.preventDefault();\n      const submit=event.currentTarget.querySelector('button[type=submit]');\n      if(submit.disabled || unlocking)return;\n      submit.disabled=true;\n      error.classList.add('hidden');\n      try {\n        const input=document.getElementById('loginPasswordInput');\n        const data=await session({action:'login',password:input.value});\n        if(data.signedIn){input.value='';await unlock();}\n      }catch(e){error.textContent=e.message;error.classList.remove('hidden');}\n      finally{submit.disabled=false;}\n    };\n    document.getElementById('btnToggleLoginPw').onclick=()=>{\n      const input=document.getElementById('loginPasswordInput');\n      input.type=input.type==='password'?'text':'password';\n    };\n    (function setupStudioPasswordDialog(){\n  const dialog=document.createElement('dialog');\n  dialog.setAttribute('aria-labelledby','studio-password-heading');\n  dialog.className='rounded-xl border border-[#E4DFD5] bg-[#F7F4EF] p-5 text-[#1A2621] shadow-xl';\n  dialog.style.cssText='margin:auto;width:min(26rem,calc(100% - 2rem))';\n  dialog.innerHTML=`<form class=\"space-y-3\"><h2 id=\"studio-password-heading\" class=\"text-xl font-semibold\">Đổi mật khẩu</h2>\n    <label class=\"block text-sm\">Mật khẩu hiện tại<input class=\"block w-full rounded border p-2\" name=\"password\" type=\"password\" autocomplete=\"current-password\" required maxlength=\"128\"></label>\n    <label class=\"block text-sm\">Mật khẩu mới (tối thiểu 12 ký tự)<input class=\"block w-full rounded border p-2\" name=\"nextPassword\" type=\"password\" autocomplete=\"new-password\" required minlength=\"12\" maxlength=\"128\"></label>\n    <label class=\"block text-sm\">Nhập lại mật khẩu mới<input class=\"block w-full rounded border p-2\" name=\"confirmation\" type=\"password\" autocomplete=\"new-password\" required minlength=\"12\" maxlength=\"128\"></label>\n    <label class=\"flex gap-2 text-sm\"><input type=\"checkbox\">Hiện mật khẩu</label>\n    <p role=\"status\" aria-live=\"polite\"></p><div class=\"flex justify-end gap-2\">\n    <button type=\"button\" class=\"rounded border px-3 py-2\">Hủy</button><button type=\"submit\" class=\"rounded bg-[#1A2621] px-3 py-2 text-white\">Lưu mật khẩu</button></div></form>`;\n  document.body.append(dialog);\n  const form=dialog.querySelector('form'), message=form.querySelector('[role=status]');\n  const fields=[...form.querySelectorAll('input[name]')], toggle=form.querySelector('[type=checkbox]');\n  const submit=form.querySelector('[type=submit]'),cancel=form.querySelector('[type=button]');\n  toggle.onchange=()=>fields.forEach(input=>input.type=toggle.checked?'text':'password');\n  cancel.onclick=()=>dialog.close();\n  dialog.oncancel=event=>{if(submit.disabled)event.preventDefault();};\n  dialog.onclose=()=>{form.reset();toggle.onchange();message.textContent='';};\n  for(const id of ['btnHeaderManagePw','btnLoginOpenChangePw']){\n    document.getElementById(id).onclick=()=>{dialog.showModal();fields[0].focus();};\n  }\n  form.onsubmit=async event=>{\n    event.preventDefault();\n    if(submit.disabled)return;\n    const [password,nextPassword,confirmation]=fields.map(f=>f.value);\n    if(nextPassword!==confirmation){message.textContent='Hai lần nhập mật khẩu mới chưa khớp.';fields[2].focus();return;}\n    submit.disabled=cancel.disabled=true;\n    try{\n      if(!(await session()).signedIn)await session({action:'login',password});\n      const data=await session({action:'change',password,nextPassword,confirmation});\n      dialog.close();\n      gate.hidden=false;gate.classList.remove('hidden');\n      error.textContent=data.message;error.classList.remove('hidden');\n      const input=document.getElementById('loginPasswordInput');input.value='';input.focus();\n    }catch(e){message.textContent=e.message;}\n    finally{submit.disabled=cancel.disabled=false;}\n  };\n})();\n    document.getElementById('btnLoginResetPw').remove();\n    document.getElementById('btnHeaderLogout').onclick=async ()=>{\n      try {const pending=[];window.dispatchEvent(new CustomEvent('studio:before-logout',{detail:pending}));await Promise.allSettled(pending);await session({action:'logout'});location.reload();}\n      catch(e){showToast(e.message,'error');}\n    };\n"+script[1].slice(end));
+save('studio-main.js',script[1].slice(0,start)+"const gate = document.getElementById('authGateOverlay');\n    const error = document.getElementById('loginErrorMsg');\n    async function session(body) {\n      const response = await fetch('/api/auth', body ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)} : {cache:'no-store'});\n      const data = await response.json();\n      if (!response.ok) throw new Error(data.message || 'Chưa kết nối được Creative Lab.');\n      return data;\n    }\n    let unlocking;\n    function unlock() {\n      unlocking??=openStudio().finally(()=>{unlocking=null;});\n      return unlocking;\n    }\n    async function openStudio() {\n      if(gate.hidden)return;\n      const pending=[];\n      window.dispatchEvent(new CustomEvent('studio:before-ready',{detail:pending}));\n      if((await Promise.all(pending)).some(Boolean))return;\n      error.classList.add('hidden');\n      gate.hidden = true;\n      gate.classList.add('hidden');\n      window.dispatchEvent(new Event('studio:ready'));\n      const tab = new Map([['#projects','projects'],['#du-an-luu-tru','projects'],['#composition','composition'],['#color-studio','color'],['#photo-editor','designmood'],['#chinh-sua-anh','designmood'],['#recipe','recipe'],['#inventory','inventory'],['#moodboard','moodboard']]).get(location.hash);\n      let currentTab;\n      try{currentTab=sessionStorage.getItem('kim-flora-sync-tab');sessionStorage.removeItem('kim-flora-sync-tab');}catch{}\n      let savedTab;try{savedTab=localStorage.getItem('kim-flora-ui-tab');}catch{}\n      const buttons=[...document.querySelectorAll('#mainNav [data-tab]')];\n      const active=buttons.find(button=>button.dataset.tab===(currentTab||tab))||buttons.find(button=>button.dataset.tab===savedTab)||buttons[0];\n      active?.click();\n    }\n    window.addEventListener('load',()=>session().then(data=>{if(data.signedIn)return unlock();}).catch(e=>{error.textContent=e.message;error.classList.remove('hidden');}));\n    document.getElementById('loginForm').onsubmit=async event=>{\n      event.preventDefault();\n      const submit=event.currentTarget.querySelector('button[type=submit]');\n      if(submit.disabled || unlocking)return;\n      submit.disabled=true;\n      error.classList.add('hidden');\n      try {\n        const input=document.getElementById('loginPasswordInput');\n        const data=await session({action:'login',password:input.value});\n        if(data.signedIn){input.value='';await unlock();}\n      }catch(e){error.textContent=e.message;error.classList.remove('hidden');}\n      finally{submit.disabled=false;}\n    };\n    document.getElementById('btnToggleLoginPw').onclick=()=>{\n      const input=document.getElementById('loginPasswordInput');\n      input.type=input.type==='password'?'text':'password';\n    };\n    (function setupStudioPasswordDialog(){\n  const dialog=document.createElement('dialog');\n  dialog.setAttribute('aria-labelledby','studio-password-heading');\n  dialog.className='rounded-xl border border-[#E4DFD5] bg-[#F7F4EF] p-5 text-[#1A2621] shadow-xl';\n  dialog.style.cssText='margin:auto;width:min(26rem,calc(100% - 2rem))';\n  dialog.innerHTML=`<form class=\"space-y-3\"><h2 id=\"studio-password-heading\" class=\"text-xl font-semibold\">Đổi mật khẩu</h2>\n    <label class=\"block text-sm\">Mật khẩu hiện tại<input class=\"block w-full rounded border p-2\" name=\"password\" type=\"password\" autocomplete=\"current-password\" required maxlength=\"128\"></label>\n    <label class=\"block text-sm\">Mật khẩu mới (tối thiểu 12 ký tự)<input class=\"block w-full rounded border p-2\" name=\"nextPassword\" type=\"password\" autocomplete=\"new-password\" required minlength=\"12\" maxlength=\"128\"></label>\n    <label class=\"block text-sm\">Nhập lại mật khẩu mới<input class=\"block w-full rounded border p-2\" name=\"confirmation\" type=\"password\" autocomplete=\"new-password\" required minlength=\"12\" maxlength=\"128\"></label>\n    <label class=\"flex gap-2 text-sm\"><input type=\"checkbox\">Hiện mật khẩu</label>\n    <p role=\"status\" aria-live=\"polite\"></p><div class=\"flex justify-end gap-2\">\n    <button type=\"button\" class=\"rounded border px-3 py-2\">Hủy</button><button type=\"submit\" class=\"rounded bg-[#1A2621] px-3 py-2 text-white\">Lưu mật khẩu</button></div></form>`;\n  document.body.append(dialog);\n  const form=dialog.querySelector('form'), message=form.querySelector('[role=status]');\n  const fields=[...form.querySelectorAll('input[name]')], toggle=form.querySelector('[type=checkbox]');\n  const submit=form.querySelector('[type=submit]'),cancel=form.querySelector('[type=button]');\n  toggle.onchange=()=>fields.forEach(input=>input.type=toggle.checked?'text':'password');\n  cancel.onclick=()=>dialog.close();\n  dialog.oncancel=event=>{if(submit.disabled)event.preventDefault();};\n  dialog.onclose=()=>{form.reset();toggle.onchange();message.textContent='';};\n  for(const id of ['btnHeaderManagePw','btnLoginOpenChangePw']){\n    document.getElementById(id).onclick=()=>{dialog.showModal();fields[0].focus();};\n  }\n  form.onsubmit=async event=>{\n    event.preventDefault();\n    if(submit.disabled)return;\n    const [password,nextPassword,confirmation]=fields.map(f=>f.value);\n    if(nextPassword!==confirmation){message.textContent='Hai lần nhập mật khẩu mới chưa khớp.';fields[2].focus();return;}\n    submit.disabled=cancel.disabled=true;\n    try{\n      if(!(await session()).signedIn)await session({action:'login',password});\n      const data=await session({action:'change',password,nextPassword,confirmation});\n      dialog.close();\n      gate.hidden=false;gate.classList.remove('hidden');\n      error.textContent=data.message;error.classList.remove('hidden');\n      const input=document.getElementById('loginPasswordInput');input.value='';input.focus();\n    }catch(e){message.textContent=e.message;}\n    finally{submit.disabled=cancel.disabled=false;}\n  };\n})();\n    document.getElementById('btnLoginResetPw').remove();\n    document.getElementById('btnHeaderLogout').onclick=async ()=>{\n      try {const pending=[];window.dispatchEvent(new CustomEvent('studio:before-logout',{detail:pending}));await Promise.allSettled(pending);await session({action:'logout'});location.reload();}\n      catch(e){showToast(e.message,'error');}\n    };\n"+script[1].slice(end));
 html=replaceRequired(html,script[0],'<script src="/studio-main.js"></script><script type="module" src="/legacy-palette-archive.js"></script><script type="module" src="/content-backups.js"></script>');
 html=replaceRequired(html,'<script src="https://cdn.tailwindcss.com/3.4.17"></script>','<link rel="stylesheet" href="/studio-layout.css">');
 html=replaceRequired(html,'https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js','/studio-icons.js')
   .replace('<p class="text-xs text-[#5F6B64]">Tách màu hoa chính xác từ ảnh thật, tùy chỉnh 2–10 màu, chia tỷ lệ 60–30–10 và mô phỏng thực tế trên sản phẩm hoa.</p>', '');
 html=html.replace('Bước 4 – Kết quả Phân tích','Bước 4 – Nhận xét của bạn').replace('Bước 4: Đọc kết quả','Bước 4: Ghi nhận xét').replace('Ẩn/Hiện Nhận xét Tự động','Ẩn/Hiện nhận xét').replace('Nhận định nghiên cứu của bạn (So sánh với máy):','Nhận định nghiên cứu của bạn:');
-html=html.replace('</head>','<link rel="stylesheet" href="/moodboard-research.css"></head>');
+html=replaceRequired(html,'</head>','<link rel="stylesheet" href="/moodboard-research.css"><link rel="stylesheet" href="/studio-polish.css"></head>');
+html=polishStudioText(html);
 save('moodboard-mask.js','export '+read('flower-leaf-samples.js'));
 save('index.html',html);
-copyFileSync('node_modules/lucide/dist/umd/lucide.min.js','public/studio-icons.js');
+const iconSources=[html,...readdirSync('public').filter(f=>f.endsWith('.js')&&f!=='studio-icons.js').map(f=>read('public/'+f))];
+save('studio-icons.js',buildIcons(iconSources).runtime);
 writeFileSync('studio-tailwind-input.css','@tailwind base;@tailwind components;@tailwind utilities;');
 execFileSync('node_modules/.bin/tailwindcss',['-i','studio-tailwind-input.css','--content','public/*.html,public/*.js','-o','public/studio-layout.css','--minify'],{stdio:'inherit'});
 
@@ -315,15 +316,42 @@ function preserveStudioState(source){
         onReady?.();`)
     .replace("      compBgImg.src = src;", "      compBgImg.src = src;")
     .replace('        analyzeFloralComposition();\n        renderCompCanvas();','        analyzeFloralComposition();\n        renderCompCanvas();\n        if(!restore)persist();');
-  section('// Load default sample image into Color Studio', 'if (window.lucide)',`const sample=document.getElementById('sampleImgBouquet');
-      if(!colorRequest){
-        if(state.currentImageDataUrl)loadImageToColorStudio(state.currentImageDataUrl,true);
-        else if(!previouslySaved && !readFailed && sample?.src)loadImageToColorStudio(sample.src,true);
-      }
+  section('// Load default sample image into Color Studio', 'if (window.lucide)',`if(!colorRequest && state.currentImageDataUrl)loadImageToColorStudio(state.currentImageDataUrl,true);
       if(!compBgImg.src){
-        const src=state.compSource || state.currentImageDataUrl || (!previouslySaved && !readFailed && sample?.src);
+        const src=state.compSource || state.currentImageDataUrl;
         if(src)loadCompImage(src,true);
       }
       `);
   return source;
+}
+
+// Consistent titles and removal of tutorial-style text that does not change how a tool works.
+function polishStudioText(html){
+  const edits=[
+    [/\s*<!-- 5-Step Progress Bar -->\s*<div class="panel-card p-2\.5 flex flex-wrap items-center gap-1\.5 text-xs">[\s\S]*?<\/div>/,''],
+    ['>Floral Color Studio</h2>','>Phối màu hoa</h2>'],
+    ['>Phòng Phân Tích &amp; Nghiên Cứu Bố Cục Hoa</h2>','>Phân tích bố cục</h2>'],
+    ['>Recipe &amp; Costing</h2>','>Định mức &amp; Giá thành</h2>'],
+    ['>Kho Nguyên Liệu</h2>','>Kho nguyên liệu</h2>'],
+    ['>Moodboard Tự Do</h2>','>Moodboard</h2>'],
+    ['1. Trích xuất màu từ ảnh thực tế','1. Lấy màu từ ảnh'],
+    ['2. Tạo &amp; Chỉnh sửa Bảng Phối (2–10 màu)','2. Bảng phối màu'],
+    ['3. Phân tích tỷ lệ phối màu','3. Tỷ lệ phối màu'],
+    ['4. Đánh giá sắc độ &amp; ứng dụng','4. Đánh giá sắc độ'],
+    ['6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)','6. Bảng màu đã lưu'],
+    ['Hỗ trợ JPG, PNG, WEBP. Click trực tiếp lên ảnh để chấm màu (Eyedropper).','JPG · PNG · WEBP'],
+    ['Kéo thả ảnh hoa vào đây hoặc nhấn để tải ảnh lên','Kéo thả hoặc chọn ảnh hoa'],
+    ['Bước 1 – Chọn ảnh thiết kế','Ảnh phân tích'],
+    ['Bước 4 – Bút vẽ tự do','Bút đánh dấu'],
+    ['Bước 3 – Nhận xét của bạn','Nhận xét'],
+    ['Nét đánh dấu của bạn (Bước 4):','Nét đánh dấu'],
+    ['Ảnh Thành Phẩm &amp; Quy Trình Cắm','Ảnh thành phẩm &amp; quy trình'],
+    ['Thư Viện Công Thức Đã Lưu','Công thức đã lưu'],
+    ['Nguyên liệu cần nhập thêm (Tự động đối chiếu kho)','Nguyên liệu cần nhập thêm'],
+    ['Bảng Tính Giá Thành &amp; Lợi Nhuận','Giá thành &amp; lợi nhuận'],
+    [/\s*<span class="text-\[11px\] text-\[#5F6B64\] hidden sm:inline">\(Giữ chuột giữa hoặc kéo nền để di chuyển bảng\)<\/span>/,''],
+    [/placeholder="VD: 1\. Tạo khung lá[^"]*"/,'placeholder="Các bước thực hiện"'],
+  ];
+  for(const [from,to] of edits)html=replaceRequired(html,from,to);
+  return html;
 }

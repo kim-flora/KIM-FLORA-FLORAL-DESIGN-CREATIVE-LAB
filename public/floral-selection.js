@@ -12,6 +12,7 @@ export function createSelection(aside, environment) {
   <nav><button type="button" class="save">Tách thành lớp</button><button type="button" class="clear">Hủy vùng chọn</button></nav><div class="layers"></div></fieldset>`;
   aside.append(panel);
   const q=s=>panel.querySelector(s),tool=q('.tool'),cache=new Map();
+  const layerList=q('.layers');
   let mask, editing, stroke, version=0, rendered='', cachedSource, listOwner, listKey='';
   const make=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c;};
   const compose=layerRenderer(cache);
@@ -193,7 +194,7 @@ export function createSelection(aside, environment) {
     q('.save').disabled=!mask||busy;q('.save').textContent=editing?'Lưu vùng chọn':'Tách thành lớp';
     objects.refresh();
     const key=JSON.stringify([s?.layers?.map(l=>[l.id,l.key,l.name,l.visible,l.locked,l.copy,moved(l)]),s?.hideBase]);if(key===listKey&&listOwner===s)return;listKey=key;listOwner=s;
-    const list=q('.layers');list.replaceChildren();if(!s)return;
+    const list=layerList;list.replaceChildren();if(!s)return;
     function add(row,text,click,disabled=false){const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=disabled;b.onclick=click;row.append(b);}
     for(const layer of [...(s.layers||[])].reverse()){
       const row=document.createElement('nav'),title=document.createElement('strong');title.textContent=layer.name;row.append(title);list.append(row);
@@ -217,5 +218,13 @@ export function createSelection(aside, environment) {
     objects.select(editing||environment().s.layers?.at(-1)?.id);
   }
   function quick(){tool.value='quick';tool.onchange();notice.textContent='Quét bên trong đối tượng. Giữ Alt để bớt vùng.';}
-  return {quick,move(){cancel();tool.value='move';environment().exitCrop();update();},parts:cache,snapshot,restore,pointer,overlay,source,update,reset,cancel,active:()=>!!tool.value,pan:()=>{invalidate();tool.value='';stroke=null;}};
+  // Load a mask produced elsewhere (e.g. subject detection) as the current selection.
+  function useMask(source,label,separate){
+    invalidate();checkpoint();editing=null;stroke=null;
+    const c=startMask();c.clearRect(0,0,mask.width,mask.height);c.drawImage(source,0,0,mask.width,mask.height);outline=null;
+    q('.name').value=label||'';
+    if(separate){commitMask();return true;}
+    notice.textContent='Kiểm tra đường viền rồi bấm Tách thành lớp.';update();environment().scheduleOverlay();return true;
+  }
+  return {quick,useMask,setTool(v){invalidate();stroke=null;tool.value=v;environment().exitCrop();update();},toolValue:()=>tool.value,hasMask:()=>!!mask,list:layerList,objectBox:panel.querySelector('.object-tools'),move(){cancel();tool.value='move';environment().exitCrop();update();},parts:cache,snapshot,restore,pointer,overlay,source,update,reset,cancel,active:()=>!!tool.value,pan:()=>{invalidate();tool.value='';stroke=null;}};
 }

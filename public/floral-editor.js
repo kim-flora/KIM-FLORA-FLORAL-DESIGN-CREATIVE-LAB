@@ -2,6 +2,7 @@ import {effectControls,applyEffects} from './floral-effects.js';
 import {projectPanel} from './floral-projects.js';
 import {createSelection} from './floral-selection.js';
 import {applyAdjustments,hasAdjustments,extraKeys,hslRanges,autoTone} from './floral-adjust.js';
+import {analysisPanel} from './floral-analysis.js';
 import {drawOverlays,eraseBase,outlineOverlay,hitOverlay,newOverlay,fonts,overlayBlendModes,loadFonts} from './floral-overlays.js';
 
 const icon=(name,fallback='')=>{
@@ -35,7 +36,7 @@ export function mountEditor(host) {
   <div class="ps-actions"><label class="pick open-image">Mở ảnh<input type="file" accept="image/*"></label><label class="pick ghost insert-image" title="Chèn ảnh thành lớp mới">Chèn ảnh<input type="file" accept="image/*"></label>
   <button data-act="undo" title="Hoàn tác (Ctrl+Z)">Hoàn tác</button><button data-act="redo" title="Làm lại (Ctrl+Shift+Z)">Làm lại</button><button data-act="quickExport" class="primary">Tải PNG</button></div></header>
   <div class="ps-options" role="toolbar" aria-label="Tùy chọn công cụ"></div>
-  <div class="layout"><nav class="ps-tools" aria-label="Công cụ"></nav><div class="ps-center"><div class="stage"><canvas hidden></canvas><canvas class="selection-overlay" aria-hidden="true" hidden></canvas><span class="empty">Chọn hoặc kéo thả ảnh vào đây để bắt đầu</span><i hidden></i></div>
+  <div class="layout"><nav class="ps-tools" aria-label="Công cụ"></nav><div class="ps-center"><div class="stage"><canvas hidden></canvas><canvas class="selection-overlay" aria-hidden="true" hidden></canvas><span class="empty">Chọn hoặc kéo thả ảnh vào đây để bắt đầu</span><i hidden></i><output class="ps-readout" aria-live="off"></output></div>
   <nav aria-label="Vùng xem"><button data-act="minus" title="Thu nhỏ (Ctrl −)">−</button><output class="zoom">100%</output><button data-act="plus" title="Phóng to (Ctrl +)">+</button><button data-act="fit" title="Vừa khung (0)">Vừa khung</button><button data-act="before" aria-pressed="false" title="Giữ \\ để so sánh">Xem ảnh gốc</button><span class="ps-sep"></span><button data-act="crop">Chọn vùng cắt</button><button data-act="apply" hidden>Áp dụng cắt</button><button data-act="left">Xoay trái 90°</button><button data-act="right">Xoay phải 90°</button><button data-act="flipX">Lật ngang</button><button data-act="flipY">Lật dọc</button><span class="ps-size"></span></nav></div>
   <aside><div class="sliders"></div><nav><button data-act="export">Tải ảnh PNG</button></nav></aside></div><p role="status" aria-live="polite"></p>`;
   host.append(root);
@@ -72,19 +73,19 @@ export function mountEditor(host) {
 
   // ---------- Export settings (unchanged behavior) ----------
   const exportBox=document.createElement('fieldset');exportBox.className='flower-output';
-  exportBox.innerHTML=`<legend>Xuất ảnh</legend><label>Định dạng <select><option>PNG</option><option>JPG</option></select></label>
+  exportBox.innerHTML=`<legend>Xuất ảnh</legend><label>Định dạng <select><option>PNG</option><option>JPG</option><option value="WEBP">WebP</option></select></label>
     <label>Kích thước <select class="dims"><option value="original">Theo ảnh đang chỉnh</option><option value="custom">Tùy chọn, giữ tỷ lệ</option></select></label>
     <label class="width" hidden>Chiều rộng (px) <input type="number" min="1" step="1"></label><output></output>
-    <label class="quality" hidden>Chất lượng JPG (%) <input type="number" min="1" max="100" value="95"></label>`;
+    <label class="quality" hidden>Chất lượng (%) <input type="number" min="1" max="100" value="92"></label>`;
   const download=q('[data-act=export]');download.after(exportBox);exportBox.append(download);
   const format=exportBox.querySelector('select'),dims=exportBox.querySelector('.dims'),width=exportBox.querySelector('.width input'),quality=exportBox.querySelector('.quality input');
   function exportOptions(){
     const custom=dims.value==='custom';exportBox.disabled=!state||before;
-    width.parentElement.hidden=!custom;quality.parentElement.hidden=format.value!=='JPG';
+    width.parentElement.hidden=!custom;quality.parentElement.hidden=format.value==='PNG';
     if(!custom&&state)width.value=state.w;
     const w=custom?width.valueAsNumber:state?.w,h=Math.max(1,Math.round(w*(state?.h/state?.w)));
     exportBox.querySelector('output').value=w>0&&h>0?w+' × '+h+' px':'';
-    download.textContent='Tải ảnh '+format.value;return {w,h};
+    download.textContent='Tải ảnh '+(format.value==='WEBP'?'WebP':format.value);return {w,h};
   }
   exportBox.oninput=exportOptions;
 
@@ -297,15 +298,26 @@ export function mountEditor(host) {
   const side=q('aside'), quick=q('nav[aria-label="Vùng xem"]');
   quick.classList.add('editor-quick');
   const panels=[
-    ['adjust','Điều chỉnh','SlidersHorizontal',adjust],
+    ['adjust','Chỉnh','SlidersHorizontal',adjust],
     ['layers','Lớp','Layers',layerPanel],
-    ['select','Chọn & AI','Sparkles',selectionPanel],
+    ['select','Chọn','Sparkles',selectionPanel],
     ['fx','Hiệu ứng','Wand2',q('.flower-fx')],
     ['history','Lịch sử','History',historyPanel],
-    ['save','Lưu & xuất','Download',null]
+    ['save','Xuất','Download',null]
   ];
+  const analysis=analysisPanel({
+    render(){
+      if(!img||!canvas.width)return null;
+      const scale=Math.min(1,1024/Math.max(canvas.width,canvas.height)),c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(canvas.width*scale));c.height=Math.max(1,Math.round(canvas.height*scale));
+      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.imageSmoothingQuality='high';ctx.drawImage(canvas,0,0,c.width,c.height);return c;
+    },
+    size:()=>before?initial(img):state,
+    onAuto:()=>root.querySelector('[data-act=auto]')?.click()
+  });
+  panels.splice(1,0,['analyze','Phân tích','ChartColumn',analysis.element]);
   const saveBox=document.createElement('section');saveBox.className='ps-save';saveBox.append(q('.flower-projects'),exportBox);
-  panels[5][3]=saveBox;
+  panels[6][3]=saveBox;
   const tabs=document.createElement('div');tabs.className='ps-tabs';tabs.setAttribute('role','tablist');
   const controls=document.createElement('div');controls.className='editor-controls';
   for(const [key,title,iconName,panel] of panels){
@@ -319,6 +331,7 @@ export function mountEditor(host) {
     activePanel=key;
     for(const b of tabs.children)b.setAttribute('aria-selected',String(b.dataset.panel===key));
     for(const panel of controls.children)panel.hidden=panel.dataset.panel!==key;
+    analysis.show(key==='analyze');
     controls.scrollTop=0;
     if(key==='select'&&!layers.active()&&img)setTool('quick');
   }
@@ -367,19 +380,11 @@ export function mountEditor(host) {
       const c=add('<label>Màu <input type="color" value="'+fg+'"></label>');c.querySelector('input').oninput=e=>{fg=e.target.value;swatchInput.value=fg;};
       const st=add('<label><input type="checkbox"'+(textDefaults.bold?' checked':'')+'> Đậm</label><label><input type="checkbox"'+(textDefaults.italic?' checked':'')+'> Nghiêng</label>');
       const [bold,italic]=st.querySelectorAll('input');bold.onchange=()=>{textDefaults.bold=bold.checked;};italic.onchange=()=>{textDefaults.italic=italic.checked;};
-      add('<small>Bấm lên ảnh để thêm chữ, sửa nội dung ở bảng Lớp.</small>');
     }else if(tool==='crop'){
       const c=add('<button type="button" data-act="cropApply">Áp dụng cắt</button><button type="button" data-act="cropCancel">Hủy</button>');
       c.querySelector('[data-act=cropApply]').disabled=!selection;
-      add('<small>Kéo để chọn vùng giữ lại. Enter: áp dụng · Esc: hủy.</small>');
-    }else if(tool==='move'){
-      add('<small>Kéo chữ, ảnh chèn, lớp vẽ hoặc đối tượng đã tách. Phím mũi tên dịch 1 px, giữ Shift dịch 10 px.</small>');
     }else if(tool==='eyedrop'){
-      add('<span class="ps-chip" style="background:'+fg+'"></span><small>Bấm lên ảnh để lấy màu cho cọ và chữ. Mã: '+fg.toUpperCase()+'</small>');
-    }else if(tool==='hand'){
-      add('<small>Kéo để di chuyển · Cuộn chuột hoặc chụm hai ngón để phóng to · Giữ Space ở công cụ khác để kéo nhanh.</small>');
-    }else{
-      add('<small>Các tùy chọn chọn vùng ở bảng Chọn & AI. Giữ Alt để bớt vùng.</small>');
+      add('<span class="ps-chip" style="background:'+fg+'"></span><small>'+fg.toUpperCase()+'</small>');
     }
   }
 
@@ -493,7 +498,10 @@ export function mountEditor(host) {
   function detail(){
     if(!state)return 1800;
     const display=Math.max(state.w,state.h)*fitScale(state)*zoom*(window.devicePixelRatio||1);
-    return Math.min(3000,Math.max(1800,Math.ceil(display)));
+    // Render as many pixels as the screen shows, up to the image's own resolution (memory-capped),
+    // so zooming never upsamples a reduced preview.
+    const cap=Math.min(8192,Math.sqrt(24e6*Math.max(state.w,state.h)/Math.min(state.w,state.h)));
+    return Math.min(cap,Math.max(1800,Math.ceil(display)));
   }
   function view(){
     if(!img)return;
@@ -504,6 +512,9 @@ export function mountEditor(host) {
     overlay.style.width=canvas.style.width;
     overlay.style.height=canvas.style.height;
     overlay.style.transform=canvas.style.transform;
+    // Beyond one canvas pixel per device pixel, show square pixels instead of a blurred upscale.
+    const density=s.w*fit*zoom*(window.devicePixelRatio||1)/Math.max(1,canvas.width);
+    canvas.style.imageRendering=overlay.style.imageRendering=density>1.05?'pixelated':'auto';
     q('.zoom').value=Math.round(zoom*100)+'%';mark();
     // Re-render sharper once zooming settles.
     clearTimeout(detailTimer);
@@ -541,6 +552,7 @@ export function mountEditor(host) {
       raster(canvas,before?initial(img):state,limit);
       paintOverlay();
       view();
+      analysis.refresh();
     }
     update();
   }
@@ -555,7 +567,7 @@ export function mountEditor(host) {
   function zoomAt(factor,clientX,clientY){
     if(!img)return;
     const rect=stage.getBoundingClientRect(),oldZoom=zoom;
-    zoom=Math.min(16,Math.max(.1,zoom*factor));
+    zoom=Math.min(64,Math.max(.05,zoom*factor));
     const x=(clientX??rect.left+rect.width/2)-rect.left-rect.width/2,y=(clientY??rect.top+rect.height/2)-rect.top-rect.height/2;
     panX=x-(x-panX)*zoom/oldZoom;panY=y-(y-panY)*zoom/oldZoom;view();
   }
@@ -665,11 +677,25 @@ export function mountEditor(host) {
     if(layers.active()){drag.select=true;drag.last=originalPoint(e);layers.pointer('down',drag.last,e);return;}
     if(crop){selection=null;mark();update();}
   };
+  // Pixel readout: document coordinates and the exact colour under the pointer.
+  let readoutFrame=0;
+  stage.addEventListener('pointermove',e=>{
+    if(readoutFrame)return;
+    readoutFrame=requestAnimationFrame(()=>{
+      readoutFrame=0;const out=q('.ps-readout');
+      if(!img||canvas.hidden){out.value='';return;}
+      const [fx,fy]=point(e,false),s=before?initial(img):state;
+      if(fx<0||fy<0||fx>=1||fy>=1){out.value='';return;}
+      const c=canvas.getContext('2d').getImageData(Math.floor(fx*canvas.width),Math.floor(fy*canvas.height),1,1).data;
+      out.value='X '+Math.floor(fx*s.w)+' · Y '+Math.floor(fy*s.h)+' · '+(c[3]?'#'+[c[0],c[1],c[2]].map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase()+' · RGB '+c[0]+' '+c[1]+' '+c[2]:'Trong suốt');
+    });
+  });
+  stage.addEventListener('pointerleave',()=>{q('.ps-readout').value='';});
   stage.onpointermove=e=>{
     if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pinch&&pointers.size>=2){
       const info=pinchInfo(),rect=stage.getBoundingClientRect(),factor=info.d/Math.max(1,pinch.d);
-      zoom=Math.min(16,Math.max(.1,pinch.zoom*factor));
+      zoom=Math.min(64,Math.max(.05,pinch.zoom*factor));
       const x0=pinch.x-rect.left-rect.width/2,y0=pinch.y-rect.top-rect.height/2,x1=info.x-rect.left-rect.width/2,y1=info.y-rect.top-rect.height/2;
       panX=x1-(x0-pinch.panX)*zoom/pinch.zoom;panY=y1-(y0-pinch.panY)*zoom/pinch.zoom;view();return;
     }
@@ -755,14 +781,17 @@ export function mountEditor(host) {
     if(a==='export')a_export();
   };
   function a_export(){try{
-    const size=exportOptions(),jpg=format.value==='JPG',filename=name;
-    if(!Number.isSafeInteger(size.w)||size.w<1||size.w>32767||size.h>32767||size.w*size.h>64000000||(jpg&&(!quality.value||!quality.validity.valid))){
-      message.textContent='Kiểm tra kích thước (tối đa 64 megapixel, 32767 px mỗi cạnh) và chất lượng JPG từ 1 đến 100.';return;}
+    const size=exportOptions(),kind=format.value,lossy=kind!=='PNG',filename=name;
+    if(!Number.isSafeInteger(size.w)||size.w<1||size.w>32767||size.h>32767||size.w*size.h>64000000||(lossy&&(!quality.value||!quality.validity.valid))){
+      message.textContent='Kiểm tra kích thước (tối đa 64 megapixel, 32767 px mỗi cạnh) và chất lượng từ 1 đến 100.';return;}
     const out=document.createElement('canvas');raster(out,state,Infinity,size);
-    if(jpg){const c=out.getContext('2d');c.resetTransform();c.globalCompositeOperation='destination-over';c.fillStyle='white';c.fillRect(0,0,size.w,size.h);}
+    if(kind==='JPG'){const c=out.getContext('2d');c.resetTransform();c.globalCompositeOperation='destination-over';c.fillStyle='white';c.fillRect(0,0,size.w,size.h);}
+    const type={PNG:'image/png',JPG:'image/jpeg',WEBP:'image/webp'}[kind],ext={PNG:'png',JPG:'jpg',WEBP:'webp'}[kind];
     out.toBlob(blob=>{if(!blob){message.textContent='Không xuất được ảnh ở kích thước này.';return;}
-      const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=filename+'-kim-flora.'+(jpg?'jpg':'png');link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-    },jpg?'image/jpeg':'image/png',quality.valueAsNumber/100);
+      if(blob.type!==type){message.textContent='Trình duyệt này chưa hỗ trợ xuất '+kind+'. Hãy chọn PNG hoặc JPG.';return;}
+      const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download=filename+'-kim-flora.'+ext;link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      message.textContent='Đã xuất '+size.w+' × '+size.h+' px · '+(blob.size>=1048576?(blob.size/1048576).toFixed(1)+' MB':Math.max(1,Math.round(blob.size/1024))+' KB')+'.';
+    },type,lossy?quality.valueAsNumber/100:undefined);
   }catch{message.textContent='Không xuất được ảnh ở kích thước này.';}}
   showPanel('adjust');
   update();

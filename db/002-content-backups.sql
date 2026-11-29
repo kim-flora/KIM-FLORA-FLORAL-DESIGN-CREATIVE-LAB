@@ -10,8 +10,17 @@ alter table public.kim_flora_lab_backups enable row level security;
 revoke all on public.kim_flora_lab_backups from public, anon, authenticated;
 grant select, insert on public.kim_flora_lab_backups to anon;
 
-create policy lab_backup_gateway on public.kim_flora_lab_backups for all to anon
-using (exists (select 1 from public.kim_flora_lab_access where id = 1))
-with check (exists (select 1 from public.kim_flora_lab_access where id = 1));
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies where schemaname = 'public'
+      and tablename = 'kim_flora_lab_backups' and policyname = 'lab_backup_gateway'
+  ) then
+    create policy lab_backup_gateway on public.kim_flora_lab_backups for all to anon
+    using (exists (select 1 from public.kim_flora_lab_access where id = 1))
+    with check (exists (select 1 from public.kim_flora_lab_access where id = 1));
+  end if;
+end;
+$$;
 
-create index lab_backup_history on public.kim_flora_lab_backups (created_at desc) where part = -1;
+create index if not exists lab_backup_history on public.kim_flora_lab_backups (created_at desc) where part = -1;

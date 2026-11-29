@@ -8,7 +8,7 @@ Trình duyệt tải giao diện từ `public/` và gọi API cùng nguồn tạ
 
 ## Cấu hình triển khai
 
-- Kết nối Vercel với nhánh `main` của repo này. Đồng bộ sơ đồ cơ sở dữ liệu bằng `db/001-auth.sql`.
+- Kết nối Vercel với nhánh `main` của repo này. Với cơ sở dữ liệu mới, chạy các tệp SQL trong `db/` theo thứ tự 001–004. Trên cơ sở dữ liệu đã có 001–003, chạy riêng `db/004-fix-policies.sql`. RLS của bảng sao lưu và bảng nội dung đối chiếu mã băm khóa gateway với hàng cấu hình mà vai trò gọi được phép đọc.
 - Đặt các biến sản xuất `LAB_DB_URL`, `LAB_DB_KEY` (khóa publishable) và `LAB_GATEWAY` (khóa ngẫu nhiên riêng cho máy chủ).
 - Tạo bản ghi duy nhất có `id=1`. Lưu mã SHA-256 dạng hex của `LAB_GATEWAY` vào `gateway_digest`. Lưu mật khẩu khởi tạo dưới dạng `saltHex.hashHex` với salt ngẫu nhiên 24 byte được truyền vào scrypt dưới dạng chuỗi hex, đầu ra 64 byte, N=131072, r=8, p=1. Cờ `must_rotate` trong sơ đồ hiện tại không điều khiển điều hướng giao diện.
 - Khi đổi mật khẩu trong giao diện, cơ sở dữ liệu lưu thông tin mới dùng chung trên máy tính và điện thoại.

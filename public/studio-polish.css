@@ -52,3 +52,17 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
 
 /* An empty archive of earlier-version palettes is not shown */
 .legacy-palettes:has(#legacyPaletteList:empty):has(#legacyPaletteStatus:empty){display:none}
+
+/* Photo editor user guide (collapsed by default) */
+.ps-editor .ps-guide{background:var(--ps-panel);border-bottom:1px solid var(--ps-line);color:var(--ps-text);font-size:12.5px}
+.ps-editor .ps-guide summary{cursor:pointer;padding:.5rem .9rem;color:var(--ps-muted);font-weight:500;list-style:none;display:flex;align-items:center;gap:.45rem;user-select:none}
+.ps-editor .ps-guide summary::-webkit-details-marker{display:none}
+.ps-editor .ps-guide summary::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+.ps-editor .ps-guide[open] summary::before{transform:rotate(45deg)}
+.ps-editor .ps-guide summary:hover,.ps-editor .ps-guide[open] summary{color:var(--ps-text)}
+.ps-editor .ps-guide-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:.4rem 1.5rem;padding:.2rem .9rem 1rem;max-height:min(52vh,460px);overflow:auto}
+.ps-editor .ps-guide h4{font:600 11px/1.3 var(--studio-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--ps-accent);margin:.6rem 0 .35rem}
+.ps-editor .ps-guide ul{margin:0;padding-left:1rem;list-style:disc}
+.ps-editor .ps-guide li{margin:.25rem 0;line-height:1.5;color:#cfd2d6}
+.ps-editor .ps-guide b{color:var(--ps-text);font-weight:600}
+.ps-editor .ps-guide kbd{display:inline-block;min-width:1.4em;padding:0 .35em;border:1px solid var(--ps-line);border-bottom-width:2px;border-radius:4px;background:var(--ps-raised);font:500 11px/1.5 var(--studio-sans);text-align:center;color:var(--ps-text)}

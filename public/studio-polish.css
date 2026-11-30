@@ -66,3 +66,5 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
 #colorRoleSummary li{display:inline-flex;align-items:center;gap:.2rem;padding:.15rem .5rem;border:1px solid #E4DFD5;border-radius:999px;background:#fff;font-size:11px}
 .color-role-dot{width:.7rem;height:.7rem;border-radius:999px;border:1px solid rgba(0,0,0,.15);display:inline-block}
 #colorRoleSummary li .color-role-dot:last-of-type{margin-right:.2rem}
+.color-design-type{display:inline-flex;align-items:center;gap:.4rem;font-size:11px;color:#5F6B64}
+.color-design-type select{padding:.2rem .45rem;font-size:12px;color:#1A2621;background:#fff;border:1px solid #E4DFD5;border-radius:.375rem}

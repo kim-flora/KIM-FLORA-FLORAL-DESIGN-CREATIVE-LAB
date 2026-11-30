@@ -1,16 +1,37 @@
     // Color role structure: expert defaults that the florist adjusts before saving.
     // A swatch keeps `colorRole` only when the user picked a role; otherwise the role is suggested.
-    const colorRoleCatalog=[
+    const colorRoleBase=[
       ['main','Màu chủ đạo','Hoa chính, chiếm diện tích lớn nhất và quyết định tông tổng thể.'],
       ['secondary','Màu phụ','Hoa phụ đi cùng màu chủ đạo, tạo lớp thứ hai cho bố cục.'],
       ['accent','Màu nhấn','Màu đậm, sâu hoặc tương phản; dùng mảng nhỏ ở điểm hút mắt.'],
       ['bridge','Màu liên kết','Màu trung tính hoặc nằm giữa màu chủ đạo và màu phụ, giúp chuyển sắc mềm.'],
       ['foliage','Lá & cành','Sắc xanh của lá, cành, tạo nền và độ thoáng.'],
-      ['wrap','Giấy gói','Màu vừa hoặc nhạt cho giấy gói, nền hộp, khăn bàn.'],
-      ['ribbon','Ruy băng & phụ kiện','Ruy băng, nơ, bình hoặc chi tiết trang trí.']
+      ['wrap','Vật liệu nền','Màu vừa hoặc nhạt làm nền cho hoa.'],
+      ['ribbon','Phụ kiện','Chi tiết trang trí đi kèm.']
     ];
-    const colorRoleLabel=key=>colorRoleCatalog.find(([id])=>id===key)?.[1]??'';
-    const colorRoleKnown=key=>colorRoleCatalog.some(([id])=>id===key);
+    // The same structure applies to every kind of floral design; only the supporting
+    // materials (keys `wrap` and `ribbon`, kept for saved palettes) change name.
+    const colorDesignTypes={
+      bouquet:['Bó hoa',{wrap:['Giấy gói','Màu vừa hoặc nhạt cho giấy chính và giấy lót.'],
+        ribbon:['Ruy băng & nơ','Nơ chính, nơ phụ, dây buộc.']}],
+      vase:['Hoa cắm bình',{wrap:['Bình & chậu','Màu vừa, nhạt hoặc trung tính cho bình, chậu, để hoa nổi lên.'],
+        ribbon:['Đế & phụ kiện','Khay, đế, rêu, sỏi, nến đi cùng bình hoa.']}],
+      box:['Hộp & giỏ hoa',{wrap:['Hộp, giỏ & giấy lót','Màu vừa hoặc nhạt cho thân hộp, giỏ và giấy lót.'],
+        ribbon:['Nơ & thiệp','Nơ, thiệp, tem nhãn trang trí.']}],
+      home:['Trang trí nhà cửa & nội thất',{main:['Màu chủ đạo','Hoa, cây chính của không gian; chiếm mảng lớn nhất trong bố cục hoa.'],
+        wrap:['Nền không gian','Tường, sàn, rèm, kệ: màu vừa hoặc nhạt làm phông cho hoa.'],
+        ribbon:['Vải & đồ trang trí','Gối, khăn bàn, nến, khung tranh nhắc lại màu hoa.']}],
+      event:['Sự kiện & tiệc',{wrap:['Phông nền & khăn bàn','Màu vừa hoặc nhạt cho phông, khăn bàn, thảm.'],
+        ribbon:['Vải voan, nến & phụ kiện','Voan, nến, biển tên, chi tiết bàn tiệc.']}]
+    };
+    const colorDesignType=type=>Object.hasOwn(colorDesignTypes,type)?type:'bouquet';
+    const currentColorDesignType=()=>colorDesignType(state.colorDesignType);
+    function colorRoleCatalogFor(type=currentColorDesignType()){
+      const overrides=colorDesignTypes[colorDesignType(type)][1];
+      return colorRoleBase.map(([key,label,hint])=>[key,...(overrides[key]??[label,hint])]);
+    }
+    const colorRoleLabel=(key,type)=>colorRoleCatalogFor(type).find(([id])=>id===key)?.[1]??'';
+    const colorRoleKnown=key=>colorRoleBase.some(([id])=>id===key);
     const colorRoleHex=hex=>typeof hex==='string'&&/^#[0-9a-f]{6}$/i.test(hex);
 
     function colorRoleTraits(swatch){
@@ -85,10 +106,13 @@
     }
 
     function colorRoleOptions(select,suggested){
-      const text='Tự động · '+(colorRoleLabel(suggested)||'chưa xác định');
-      if(select.options[0]?.textContent===text&&select.options.length===colorRoleCatalog.length+1)return;
+      const catalog=colorRoleCatalogFor();
+      const signature=currentColorDesignType()+'|'+suggested;
+      if(select.dataset.signature===signature)return;
+      select.dataset.signature=signature;
       const value=select.value;
-      select.replaceChildren(new Option(text,''),...colorRoleCatalog.map(([key,label])=>new Option(label,key)));
+      select.replaceChildren(new Option('Tự động · '+(colorRoleLabel(suggested)||'chưa xác định'),''),
+        ...catalog.map(([key,label])=>new Option(label,key)));
       select.value=value;
     }
 
@@ -106,6 +130,8 @@
         select.title=hint;
         select.closest('.sw-role-field')?.classList.toggle('is-manual',!!info.chosen);
       });
+      const typeSelect=document.getElementById('colorDesignType');
+      if(typeSelect&&typeSelect.value!==currentColorDesignType())typeSelect.value=currentColorDesignType();
       const summary=document.getElementById('colorRoleSummary');
       if(summary){
         const counts=new Map();
@@ -113,7 +139,7 @@
           const role=roles.get(swatch)?.role;
           if(role)counts.set(role,[...(counts.get(role)??[]),swatch]);
         }
-        summary.replaceChildren(...colorRoleCatalog.filter(([key])=>counts.has(key)).map(([key,label])=>{
+        summary.replaceChildren(...colorRoleCatalogFor().filter(([key])=>counts.has(key)).map(([key,label])=>{
           const item=document.createElement('li');
           for(const swatch of counts.get(key)){
             const dot=document.createElement('span');
@@ -128,7 +154,7 @@
         }));
       }
     }
-    const catalogHint=key=>colorRoleCatalog.find(([id])=>id===key)?.[2]??'';
+    const catalogHint=key=>colorRoleCatalogFor().find(([id])=>id===key)?.[2]??'';
 
     function paintSwatchRoles(list){
       list.querySelectorAll(':scope > div').forEach((row,idx)=>{
@@ -170,9 +196,21 @@
           renderColorAnalysisAndMockup();
           persist();
         };
-        head.append(title,reset);
+        const typeField=document.createElement('label');
+        typeField.className='color-design-type';
+        const typeSelect=document.createElement('select');
+        typeSelect.id='colorDesignType';
+        for(const [key,[label]] of Object.entries(colorDesignTypes))typeSelect.add(new Option(label,key));
+        typeSelect.onchange=()=>{
+          state.colorDesignType=typeSelect.value;
+          renderColorAnalysisAndMockup();
+          renderInlineSavedColors();
+          persist();
+        };
+        typeField.append('Loại thiết kế',typeSelect);
+        head.append(title,typeField,reset);
         const note=document.createElement('p');
-        note.textContent='Vai trò được gợi ý theo cách phân bổ của chuyên gia. Chỉnh lại từng màu trước khi lưu bảng màu.';
+        note.textContent='Vai trò được gợi ý theo cách phân bổ của chuyên gia cho bó hoa, hoa cắm bình, hộp hoa, trang trí nhà cửa, nội thất và sự kiện. Chỉnh lại từng màu trước khi lưu bảng màu.';
         const summary=document.createElement('ul');
         summary.id='colorRoleSummary';
         panel.append(head,note,summary);

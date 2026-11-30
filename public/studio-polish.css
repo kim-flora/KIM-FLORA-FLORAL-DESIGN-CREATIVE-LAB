@@ -13,6 +13,9 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
 .studio-tabs .tab-btn.active{color:#1A2621;background:none;border-bottom-color:#A65A42;font-weight:600}
 .studio-tabs .tab-btn svg{opacity:.8}
 .studio-tabs .tab-btn:focus-visible{outline:2px solid #A65A42;outline-offset:-2px}
+.studio-tabs .studio-tab-link{display:inline-flex;align-items:center;gap:.45rem;white-space:nowrap;padding:.6rem .85rem;font-size:.8125rem;font-weight:500;color:#A65A42;border-bottom:2px solid transparent;text-decoration:none;margin-left:auto}
+.studio-tabs .studio-tab-link:hover{color:#1A2621;border-bottom-color:#E4DFD5}
+.studio-tabs .studio-tab-link:focus-visible{outline:2px solid #A65A42;outline-offset:-2px}
 
 /* One page-title size for every module */
 .tab-panel h2.font-editorial,.project-library-header h2,.studio-operations .operations-header h2{font-family:var(--studio-serif);font-size:clamp(1.5rem,2.4vw,1.875rem);line-height:1.2;font-weight:600;letter-spacing:0;color:#1A2621}

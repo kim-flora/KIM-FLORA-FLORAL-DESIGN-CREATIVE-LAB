@@ -23,8 +23,12 @@
         return h>=75 && h<=165 && s>=12;
       });
       const flowers=sorted.filter(swatch=>swatch!==foliage);
-      const defaults=[flowers[0],flowers[1]??flowers[0],flowers[2]??flowers[1]??flowers[0],
+      const fallback=[flowers[0],flowers[1]??flowers[0],flowers[2]??flowers[1]??flowers[0],
         foliage??sorted[3],flowers[3]];
+      const assigned=resolvedColorRoles(palette);
+      const byRole=(...keys)=>keys.map(key=>sorted.find(swatch=>assigned.get(swatch)?.role===key)).find(Boolean);
+      const defaults=[byRole('main'),byRole('accent'),byRole('secondary','bridge'),byRole('foliage'),byRole('wrap','ribbon')]
+        .map((swatch,index)=>swatch??fallback[index]);
       const colors=floralProof.roles.map(([key,,fallback],index)=>
         palette.find(swatch=>swatch.id===state.mockupRoles?.[key])?.hex ?? defaults[index]?.hex ?? fallback);
       return {palette,colors};

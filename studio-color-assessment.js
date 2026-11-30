@@ -180,6 +180,11 @@
       });
       const lead=entries[ranked[0]],secondary=entries[ranked[1]];
       const harmony=colorRoleSummary(ranked.map(index=>entries[index]));
+      const assignedRoles=resolvedColorRoles();
+      palette.forEach((swatch,index)=>{
+        const label=colorRoleLabel(assignedRoles.get(swatch)?.role);
+        if(label)entries[index].role=label;
+      });
       const average=key=>total?entries.reduce((sum,item)=>sum+item.lab[key]*item.inputRatio,0)/total:null;
       const averageLightness=average('L'),averageChroma=average('C');
       const tone=averageLightness>=68?'thiên sáng':averageLightness<43?'thiên trầm':'có độ sáng trung bình';
@@ -249,6 +254,7 @@
     }
 
     function renderColorAnalysisAndMockup() {
+      refreshSwatchRoles();
       const result=currentColorAssessment();
       const {measured,entries,scope,difference}=result;
       assessmentNode('imageProportionScope').textContent=scope

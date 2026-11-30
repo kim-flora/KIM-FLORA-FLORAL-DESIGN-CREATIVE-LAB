@@ -34,7 +34,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!script) throw Error('Missing Studio application');
 const colorAssessmentMarker = '    // Color assessment renderer';
 if (!script[1].includes(colorAssessmentMarker)) throw Error('Missing color assessment renderer');
-script[1] = script[1].replace(colorAssessmentMarker, () => read('studio-academy-colors.js') + read('studio-color-assessment.js'));
+script[1] = script[1].replace(colorAssessmentMarker, () => read('studio-color-roles.js') + read('studio-academy-colors.js') + read('studio-color-assessment.js'));
 const approvalWorkspaceMarker = '    // Client approval workspace renderer';
 if (!script[1].includes(approvalWorkspaceMarker)) throw Error('Missing client approval workspace');
 script[1] = script[1].replace(approvalWorkspaceMarker, () => read('studio-client-approval.js'));
@@ -44,6 +44,9 @@ script[1] = script[1].replace(technicalDrawingMarker, () => read('studio-technic
 const floralProofMarker = '    // Floral product proof renderer';
 if (!script[1].includes(floralProofMarker)) throw Error('Missing floral proof renderer');
 script[1] = script[1].replace(floralProofMarker, () => read('studio-floral-proof.js'));
+script[1] = replaceRequired(script[1], '      renderColorAnalysisAndMockup();\n      renderInlineSavedColors();\n      lucide.createIcons();', '      paintSwatchRoles(list);\n      renderColorAnalysisAndMockup();\n      renderInlineSavedColors();\n      lucide.createIcons();');
+script[1] = replaceRequired(script[1], '            palette: JSON.parse(JSON.stringify(state.palette)),\n            image: state.currentImageDataUrl,', '            palette: paletteWithColorRoles(),\n            image: state.currentImageDataUrl,');
+script[1] = replaceRequired(script[1], '${(cr.palette || []).map(c => `<span>${c.hex} (${c.ratio}%)</span>`).join(\' · \')}', '${(cr.palette || []).map(c => `<span>${c.hex} (${c.ratio}%)${colorRoleLabel(c.colorRole) ? \' · \' + colorRoleLabel(c.colorRole) : \'\'}</span>`).join(\' · \')}');
 const archiveStart = script[1].indexOf('// ==================== MODULE 6: PROJECT ARCHIVE');
 const archiveEnd = script[1].indexOf('// ==================== MODULE 2B:', archiveStart);
 if (archiveStart < 0 || archiveEnd < 0) throw Error('Missing project archive');

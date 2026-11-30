@@ -52,3 +52,17 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
 
 /* An empty archive of earlier-version palettes is not shown */
 .legacy-palettes:has(#legacyPaletteList:empty):has(#legacyPaletteStatus:empty){display:none}
+
+/* Color role allocation in the palette builder */
+.sw-role-field{display:flex;align-items:center;gap:.5rem;font-size:11px;color:#5F6B64}
+.sw-role-field select{flex:1;min-width:0;padding:.25rem .5rem;font-size:12px;color:#1A2621;background:#fff;border:1px solid #E4DFD5;border-radius:.375rem}
+.sw-role-field.is-manual select{border-color:#A65A42;font-weight:600}
+.color-role-panel{padding:.65rem .75rem;border:1px solid #E4DFD5;border-radius:.75rem;background:#F7F4EF;font-size:12px}
+.color-role-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem}
+.color-role-head button{color:#A65A42;font-weight:600;font-size:12px}
+.color-role-head button:hover{text-decoration:underline}
+.color-role-panel p{margin:.25rem 0 .45rem;color:#5F6B64;font-size:11px}
+#colorRoleSummary{display:flex;flex-wrap:wrap;gap:.35rem}
+#colorRoleSummary li{display:inline-flex;align-items:center;gap:.2rem;padding:.15rem .5rem;border:1px solid #E4DFD5;border-radius:999px;background:#fff;font-size:11px}
+.color-role-dot{width:.7rem;height:.7rem;border-radius:999px;border:1px solid rgba(0,0,0,.15);display:inline-block}
+#colorRoleSummary li .color-role-dot:last-of-type{margin-right:.2rem}

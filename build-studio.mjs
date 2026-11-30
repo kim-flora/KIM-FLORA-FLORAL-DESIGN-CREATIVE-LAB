@@ -34,7 +34,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!script) throw Error('Missing Studio application');
 const colorAssessmentMarker = '    // Color assessment renderer';
 if (!script[1].includes(colorAssessmentMarker)) throw Error('Missing color assessment renderer');
-script[1] = script[1].replace(colorAssessmentMarker, () => read('studio-color-roles.js') + read('studio-academy-colors.js') + read('studio-color-assessment.js'));
+script[1] = script[1].replace(colorAssessmentMarker, () => read('studio-color-roles.js') + read('studio-color-hierarchy.js') + read('studio-academy-colors.js') + read('studio-color-assessment.js'));
 const approvalWorkspaceMarker = '    // Client approval workspace renderer';
 if (!script[1].includes(approvalWorkspaceMarker)) throw Error('Missing client approval workspace');
 script[1] = script[1].replace(approvalWorkspaceMarker, () => read('studio-client-approval.js'));
@@ -345,7 +345,7 @@ function polishStudioText(html){
     ['1. Trích xuất màu từ ảnh thực tế','1. Lấy màu từ ảnh'],
     ['2. Tạo &amp; Chỉnh sửa Bảng Phối (2–10 màu)','2. Bảng phối màu'],
     ['3. Phân tích tỷ lệ phối màu','3. Tỷ lệ phối màu'],
-    ['4. Đánh giá sắc độ &amp; ứng dụng','4. Đánh giá sắc độ'],
+    ['4. Đánh giá sắc độ &amp; ứng dụng','4. Phân tích thiết kế màu'],
     ['6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)','6. Bảng màu đã lưu'],
     ['Hỗ trợ JPG, PNG, WEBP. Click trực tiếp lên ảnh để chấm màu (Eyedropper).','JPG · PNG · WEBP'],
     ['Kéo thả ảnh hoa vào đây hoặc nhấn để tải ảnh lên','Kéo thả hoặc chọn ảnh hoa'],

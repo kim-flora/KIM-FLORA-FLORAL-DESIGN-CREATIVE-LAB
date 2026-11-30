@@ -29,3 +29,38 @@
 .academy-tone-highlights > div { min-width:0;padding:.65rem;border:1px solid #e8ded0;border-radius:8px;background:#fbf7ef;font-size:.86rem; }
 .academy-tone-highlights strong { display:block; }
 @media(max-width:550px) { .academy-tone-highlights { grid-template-columns:1fr; } }
+/* Floral design report: masses, visual hierarchy and corrections */
+.floral-report { display:grid; gap:.85rem; margin:.8rem 0; font-size:.9rem; }
+.floral-report-score { display:flex; flex-wrap:wrap; align-items:baseline; gap:.3rem .7rem; padding:.7rem .85rem; border-radius:10px; background:#1a2621; color:#f7f4ef; }
+.floral-report-score strong { font-size:1.5rem; font-variant-numeric:tabular-nums; }
+.floral-report-score span { font-size:.88rem; opacity:.9; }
+.floral-report-section { padding:.75rem .85rem; border:1px solid #e4ddd1; border-radius:10px; background:#fbf8f2; }
+.floral-report-section h4 { font-weight:700; font-size:.98rem; }
+.floral-report-section > p { margin-top:.25rem; color:#536258; font-size:.84rem; }
+.floral-report-masses { display:grid; gap:.45rem; margin-top:.5rem; }
+.floral-report-masses > div { display:grid; grid-template-columns:minmax(9rem,1.1fr) minmax(10rem,1.2fr) minmax(7rem,.8fr); gap:.15rem .7rem; padding:.45rem .55rem; border-left:3px solid #5a7364; border-radius:4px; background:#fff; }
+.floral-report-masses > div[data-status=low],.floral-report-masses > div[data-status=high] { border-left-color:#c27a2c; }
+.floral-report-masses small { grid-column:1/-1; color:#5f6b64; }
+.floral-report-masses span { font-variant-numeric:tabular-nums; }
+.floral-report-ladder { display:grid; gap:.4rem; margin-top:.55rem; }
+.floral-report-ladder li { display:grid; grid-template-columns:minmax(10rem,1fr) minmax(6rem,1.2fr); align-items:center; gap:.15rem .7rem; }
+.floral-report-ladder small { grid-column:1/-1; color:#5f6b64; font-variant-numeric:tabular-nums; }
+.floral-report-meter { display:block; height:.55rem; border-radius:99px; background:#ece6db; overflow:hidden; }
+.floral-report-meter b { display:block; height:100%; border-radius:99px; outline:1px solid #0002; }
+.floral-report-values { margin-top:.6rem; color:#25372e; font-variant-numeric:tabular-nums; }
+.floral-report-issues,.floral-report-fixes { display:grid; gap:.45rem; margin-top:.5rem; }
+.floral-report-issues li { display:grid; gap:.1rem; padding:.5rem .6rem; border-radius:6px; border-left:3px solid #8a9a90; background:#fff; }
+.floral-report-issues li[data-level=warn] { border-left-color:#c27a2c; }
+.floral-report-issues li[data-level=alert] { border-left-color:#b23b2e; }
+.floral-report-fixes li { display:flex; align-items:center; justify-content:space-between; gap:.7rem; padding:.55rem .6rem; border-radius:6px; background:#fff; border:1px solid #ebe4d8; }
+.floral-report-fixes li > div { display:grid; gap:.1rem; min-width:0; }
+.floral-report-fixes button { flex:none; padding:.35rem .7rem; border-radius:7px; background:#a65a42; color:#fff; font-size:.82rem; font-weight:600; }
+.floral-report-fixes button:hover { background:#8e4a35; }
+.floral-report-placement { display:grid; grid-template-columns:max-content 1fr; gap:.35rem .8rem; margin-top:.5rem; }
+.floral-report-placement dt { font-weight:650; }
+@media(max-width:600px) {
+  .floral-report-masses > div,.floral-report-ladder li { grid-template-columns:1fr; }
+  .floral-report-placement { grid-template-columns:1fr; }
+  .floral-report-placement dd { margin-bottom:.3rem; }
+  .floral-report-fixes li { flex-direction:column; align-items:stretch; }
+}

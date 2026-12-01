@@ -156,6 +156,7 @@
         <button type="button" data-tab="composition" class="tab-btn"><i data-lucide="scan" class="w-4 h-4"></i><span>Phân tích bố cục</span></button>
         <button type="button" data-tab="recipe" class="tab-btn"><i data-lucide="calculator" class="w-4 h-4"></i><span>Định mức & Giá</span></button>
         <button type="button" data-tab="inventory" class="tab-btn"><i data-lucide="package" class="w-4 h-4"></i><span>Kho nguyên liệu</span></button>
+        <a href="/hoc-bo-cuc-noi-that.html" class="studio-tab-link"><i data-lucide="sofa" class="w-4 h-4"></i><span>Học bố cục nội thất</span></a>
       </nav>
     </div>
   </header>

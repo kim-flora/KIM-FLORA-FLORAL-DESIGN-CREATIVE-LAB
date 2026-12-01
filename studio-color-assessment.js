@@ -180,6 +180,12 @@
       });
       const lead=entries[ranked[0]],secondary=entries[ranked[1]];
       const harmony=colorRoleSummary(ranked.map(index=>entries[index]));
+      const assignedRoles=resolvedColorRoles();
+      palette.forEach((swatch,index)=>{
+        const label=colorRoleLabel(assignedRoles.get(swatch)?.role);
+        if(label)entries[index].role=label;
+        entries[index].roleKey=assignedRoles.get(swatch)?.role||'';
+      });
       const average=key=>total?entries.reduce((sum,item)=>sum+item.lab[key]*item.inputRatio,0)/total:null;
       const averageLightness=average('L'),averageChroma=average('C');
       const tone=averageLightness>=68?'thiên sáng':averageLightness<43?'thiên trầm':'có độ sáng trung bình';
@@ -231,24 +237,8 @@
       return chip;
     }
 
-    function renderAcademyTones(entries) {
-      const ordered=[...entries].sort((a,b)=>b.lab.L-a.lab.L);
-      const strongest=[...entries].sort((a,b)=>b.lab.C-a.lab.C)[0];
-      const panel=assessmentNode('academyToneHighlights');
-      panel.replaceChildren();
-      for(const [label,entry] of [
-        ['Sáng nhất',ordered[0]],['Tối nhất',ordered.at(-1)],['Độ rực cao nhất',strongest]
-      ]){
-        if(!entry)continue;
-        const card=assessmentElement('div');
-        const swatch=assessmentElement('span',entry.hex+' · '+entry.academy.character);
-        swatch.prepend(academyChip(entry.hex));
-        card.append(assessmentElement('strong',label),swatch);
-        panel.append(card);
-      }
-    }
-
     function renderColorAnalysisAndMockup() {
+      refreshSwatchRoles();
       const result=currentColorAssessment();
       const {measured,entries,scope,difference}=result;
       assessmentNode('imageProportionScope').textContent=scope
@@ -256,27 +246,7 @@
         :'Chưa có số đo xác nhận. Hãy tách lại màu.';
       document.querySelector('[data-ratio="image"]').disabled=!entries.some(entry=>entry.imagePercent>0);
       drawColorTrack('imageProportionBar','imageProportionLegend',measured);
-      const metrics=assessmentNode('mathKpiGrid');
-      metrics.replaceChildren();
-      for(const [name,value,help] of [
-        ['Độ sáng L*',result.averageLightness,'Bình quân theo tỷ lệ phối. L* từ 0 (đen) đến 100 (trắng).'],
-        ['Độ rực C*',result.averageChroma,'Bình quân CIELAB theo tỷ lệ phối. Giá trị cao hơn cho biết màu cách xa sắc trung tính hơn.'],
-        ['Chênh sáng ΔL*',difference,'Chênh lệch độ sáng giữa hai màu có tỷ lệ phối lớn nhất.']
-      ]){
-        const item=assessmentElement('div');
-        item.title=help;
-        item.append(assessmentElement('dt',name),assessmentElement('dd',assessmentNumber(value)));
-        metrics.append(item);
-      }
-      renderAcademyTones(entries);
-      assessmentNode('aestheticSummary').textContent=result.summary;
-      const {harmony}=result;
-      assessmentNode('colorHarmonyPrinciple').textContent='Nguyên tắc phối: '+harmony.principle;
-      assessmentNode('colorHarmonyRelation').textContent='Mối quan hệ màu: '+harmony.relation;
-      assessmentNode('colorHarmonyRoles').replaceChildren(...harmony.roles.map(role=>
-        assessmentElement('li',role.name+' · '+role.color+' — '+role.reason)));
-
-      assessmentNode('practicalPairingTip').textContent=result.advice;
+      renderFloralDesignReport(result);
       const table=assessmentNode('colorMathTableBody');
       table.replaceChildren();
       for(const entry of entries){
@@ -318,7 +288,7 @@
         '<h1>Hồ sơ màu · Kim Flora</h1><p>'+escapeColorReportText(project)+' · '+escapeColorReportText(new Date(exportedAt).toLocaleString('vi-VN'))+
         '</p>'+preview+'<h2>Đo từ ảnh</h2><p>'+escapeColorReportText(scope)+'</p><p>'+escapeColorReportText(measured)+'</p>'+
         '<h2>Bản phối hiện tại</h2><p>Tổng đã nhập '+assessmentPercent(result.total)+'. Tỷ lệ phối được quy về 100% khi có phân bổ.</p>'+
-        '<table><thead><tr>'+headings.map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>'+
+        '<table><thead><tr>'+headings.map(label=>'<th>'+label+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table>'+floralReportHtml(result)+
         '<h2>Đánh giá sắc độ</h2><p>L* '+assessmentNumber(result.averageLightness)+' · C* '+assessmentNumber(result.averageChroma)+
         ' · ΔL* '+assessmentNumber(result.difference)+'</p><p>'+escapeColorReportText(result.summary)+'</p><p>'+escapeColorReportText(result.advice)+'</p>'+
         '<h2>Nguyên tắc phối và mối quan hệ màu</h2><p>'+escapeColorReportText(result.harmony.principle)+

@@ -316,20 +316,11 @@
 
           <section class="color-assessment panel-card" aria-labelledby="colorAssessmentTitle">
             <header><h3 id="colorAssessmentTitle" class="font-editorial">4. Đánh giá sắc độ &amp; ứng dụng</h3>
-              <p>Phân tích theo tỷ lệ bản phối hiện tại.</p></header>
-            <div id="academyToneHighlights" class="academy-tone-highlights"></div>
-            <dl id="mathKpiGrid" class="color-kpis"></dl>
-            <div class="color-advice">
-              <h4>Nhận xét tổng thể</h4>
-              <p id="aestheticSummary"></p>
-              <p id="colorHarmonyPrinciple"></p>
-              <p id="colorHarmonyRelation"></p>
-              <ul id="colorHarmonyRoles" class="space-y-1 mt-2"></ul>
-              <p id="practicalPairingTip"></p>
-            </div>
+              <p>Mảng màu, thứ bậc thị giác và cách chỉnh thiết kế, tính theo tỷ lệ và vai trò màu ở mục 2.</p></header>
+            <div id="floralDesignReport" class="floral-report" aria-live="polite"></div>
             <div class="color-metrics-scroll" tabindex="0" role="region" aria-label="Chỉ số từng màu">
               <table>
-                <thead><tr><th>Mã HEX</th><th>Đo từ ảnh</th><th>Tỷ lệ phối</th><th>L*</th><th>C*</th><th>Sắc độ tham chiếu</th><th>Vai trò gợi ý</th></tr></thead>
+                <thead><tr><th>Mã HEX</th><th>Đo từ ảnh</th><th>Tỷ lệ phối</th><th>L*</th><th>C*</th><th>Sắc độ tham chiếu</th><th>Vai trò</th></tr></thead>
                 <tbody id="colorMathTableBody"></tbody>
               </table>
             </div>

@@ -34,7 +34,7 @@ const script = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!script) throw Error('Missing Studio application');
 const colorAssessmentMarker = '    // Color assessment renderer';
 if (!script[1].includes(colorAssessmentMarker)) throw Error('Missing color assessment renderer');
-script[1] = script[1].replace(colorAssessmentMarker, () => read('studio-academy-colors.js') + read('studio-color-assessment.js'));
+script[1] = script[1].replace(colorAssessmentMarker, () => read('studio-color-roles.js') + read('studio-color-hierarchy.js') + read('studio-academy-colors.js') + read('studio-color-assessment.js'));
 const approvalWorkspaceMarker = '    // Client approval workspace renderer';
 if (!script[1].includes(approvalWorkspaceMarker)) throw Error('Missing client approval workspace');
 script[1] = script[1].replace(approvalWorkspaceMarker, () => read('studio-client-approval.js'));
@@ -44,6 +44,14 @@ script[1] = script[1].replace(technicalDrawingMarker, () => read('studio-technic
 const floralProofMarker = '    // Floral product proof renderer';
 if (!script[1].includes(floralProofMarker)) throw Error('Missing floral proof renderer');
 script[1] = script[1].replace(floralProofMarker, () => read('studio-floral-proof.js'));
+script[1] = replaceRequired(script[1], '      renderColorAnalysisAndMockup();\n      renderInlineSavedColors();\n      lucide.createIcons();', '      paintSwatchRoles(list);\n      renderColorAnalysisAndMockup();\n      renderInlineSavedColors();\n      lucide.createIcons();');
+script[1] = replaceRequired(script[1], '            palette: JSON.parse(JSON.stringify(state.palette)),\n            image: state.currentImageDataUrl,', '            palette: paletteWithColorRoles(),\n            designType: currentColorDesignType(),\n            image: state.currentImageDataUrl,');
+{
+  const load='state.palette = JSON.parse(JSON.stringify(cr.palette));';
+  if(!script[1].includes(load))throw Error('Missing saved palette loader');
+  script[1]=script[1].split(load).join(load+' if (cr.designType) state.colorDesignType = colorDesignType(cr.designType);');
+}
+script[1] = replaceRequired(script[1], '${(cr.palette || []).map(c => `<span>${c.hex} (${c.ratio}%)</span>`).join(\' · \')}', '${(cr.palette || []).map(c => `<span>${c.hex} (${c.ratio}%)${colorRoleLabel(c.colorRole, cr.designType) ? \' · \' + colorRoleLabel(c.colorRole, cr.designType) : \'\'}</span>`).join(\' · \')}');
 const archiveStart = script[1].indexOf('// ==================== MODULE 6: PROJECT ARCHIVE');
 const archiveEnd = script[1].indexOf('// ==================== MODULE 2B:', archiveStart);
 if (archiveStart < 0 || archiveEnd < 0) throw Error('Missing project archive');
@@ -337,7 +345,7 @@ function polishStudioText(html){
     ['1. Trích xuất màu từ ảnh thực tế','1. Lấy màu từ ảnh'],
     ['2. Tạo &amp; Chỉnh sửa Bảng Phối (2–10 màu)','2. Bảng phối màu'],
     ['3. Phân tích tỷ lệ phối màu','3. Tỷ lệ phối màu'],
-    ['4. Đánh giá sắc độ &amp; ứng dụng','4. Đánh giá sắc độ'],
+    ['4. Đánh giá sắc độ &amp; ứng dụng','4. Phân tích thiết kế màu'],
     ['6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)','6. Bảng màu đã lưu'],
     ['Hỗ trợ JPG, PNG, WEBP. Click trực tiếp lên ảnh để chấm màu (Eyedropper).','JPG · PNG · WEBP'],
     ['Kéo thả ảnh hoa vào đây hoặc nhấn để tải ảnh lên','Kéo thả hoặc chọn ảnh hoa'],

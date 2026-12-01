@@ -3,6 +3,7 @@ import {projectPanel} from './floral-projects.js';
 import {createSelection} from './floral-selection.js';
 import {applyAdjustments,hasAdjustments,extraKeys,hslRanges,autoTone} from './floral-adjust.js';
 import {analysisPanel} from './floral-analysis.js';
+import {editorGuide} from './floral-guide.js';
 import {drawOverlays,eraseBase,outlineOverlay,hitOverlay,newOverlay,fonts,overlayBlendModes,loadFonts} from './floral-overlays.js';
 
 const icon=(name,fallback='')=>{
@@ -40,6 +41,7 @@ export function mountEditor(host) {
   <nav aria-label="Vùng xem"><button data-act="minus" title="Thu nhỏ (Ctrl −)">−</button><output class="zoom">100%</output><button data-act="plus" title="Phóng to (Ctrl +)">+</button><button data-act="fit" title="Vừa khung (0)">Vừa khung</button><button data-act="before" aria-pressed="false" title="Giữ \\ để so sánh">Xem ảnh gốc</button><span class="ps-sep"></span><button data-act="crop">Chọn vùng cắt</button><button data-act="apply" hidden>Áp dụng cắt</button><button data-act="left">Xoay trái 90°</button><button data-act="right">Xoay phải 90°</button><button data-act="flipX">Lật ngang</button><button data-act="flipY">Lật dọc</button><span class="ps-size"></span></nav></div>
   <aside><div class="sliders"></div><nav><button data-act="export">Tải ảnh PNG</button></nav></aside></div><p role="status" aria-live="polite"></p>`;
   host.append(root);
+  root.querySelector('.ps-top').after(editorGuide());
   const q = s => root.querySelector(s);
   const stage=q('.stage'), canvas=q('canvas'), overlay=q('.selection-overlay'), box=q('.stage i'), message=q('[role=status]');
   let fileSource, img, name, state, history=[], labels=[], cursor=0, before=false, crop=false, selection, drag, ticket=0, pending=0, pendingOverlay=0, previewTimer, detailTimer;

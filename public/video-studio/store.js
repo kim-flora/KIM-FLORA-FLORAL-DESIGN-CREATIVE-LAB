@@ -1,6 +1,7 @@
 // Local storage for Video Studio: its own IndexedDB database, separate from every
 // existing Creative Lab store. Media files are kept as Blobs (never base64).
-const DB='kim-flora-video-studio', VERSION=1;
+// v2 (07/12): adds the 'masks' store for subject cut-outs; existing stores are left untouched.
+const DB='kim-flora-video-studio', VERSION=2;
 let dbp;
 function db(){
   dbp??=new Promise((res,rej)=>{
@@ -9,8 +10,10 @@ function db(){
       if(!d.objectStoreNames.contains('projects')) d.createObjectStore('projects',{keyPath:'id'});
       if(!d.objectStoreNames.contains('media')) d.createObjectStore('media',{keyPath:'id'});
       if(!d.objectStoreNames.contains('presets')) d.createObjectStore('presets',{keyPath:'id'});
+      if(!d.objectStoreNames.contains('masks')) d.createObjectStore('masks',{keyPath:'id'});
     };
-    r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); r.onblocked=()=>rej(Error('Hãy đóng các tab Creative Lab khác rồi mở lại Video Studio.'));
+    // Let a newer tab upgrade the database instead of being blocked by this one.
+    r.onsuccess=()=>{ const d=r.result; d.onversionchange=()=>{ d.close(); dbp=null; }; res(d); }; r.onerror=()=>rej(r.error); r.onblocked=()=>rej(Error('Hãy đóng các tab Creative Lab khác rồi mở lại Video Studio.'));
   });
   return dbp;
 }
@@ -41,8 +44,13 @@ export const getMedia=id=>tx('media','readonly',async(s,set)=>set(await req(s.ge
 // Removes media no project references any more.
 export async function pruneMedia(){
   const projects=await listProjects(), used=new Set(projects.flatMap(p=>p.mediaIds||[]));
-  return tx('media','readwrite',async s=>{ for(const k of await req(s.getAllKeys())) if(!used.has(k)) s.delete(k); });
+  await tx('media','readwrite',async s=>{ for(const k of await req(s.getAllKeys())) if(!used.has(k)) s.delete(k); });
+  // Subject cut-outs belong to a media file (record id = media id).
+  return tx('masks','readwrite',async s=>{ for(const k of await req(s.getAllKeys())) if(!used.has(k)) s.delete(k); });
 }
+export const getMask=id=>tx('masks','readonly',async(s,set)=>set(await req(s.get(id))));
+export const putMask=rec=>tx('masks','readwrite',s=>{ s.put(rec); });
+export const deleteMask=id=>tx('masks','readwrite',s=>{ s.delete(id); });
 export const listPresets=()=>tx('presets','readonly',async(s,set)=>set(await req(s.getAll())));
 export const putPreset=p=>tx('presets','readwrite',s=>{ s.put(p); });
 export const deletePreset=id=>tx('presets','readwrite',s=>{ s.delete(id); });

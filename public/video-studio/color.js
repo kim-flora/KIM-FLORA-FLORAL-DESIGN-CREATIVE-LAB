@@ -39,7 +39,7 @@ export const builtInPresets = [
     {orange:{h:0,s:-8,l:8},yellow:{h:0,s:-12,l:0}}),
   // Measured from a Douyin floral reference (07/12): blacks lifted to ~45, whites rolled off near 235,
   // median ~140, low contrast, pastel saturation. The matte curve does most of the work.
-  {...P('pastel-airy','Hoa Pastel Douyin','Sáng, mềm, đen nâng kiểu matte, trắng không cháy, màu pastel (đo từ clip hoa mẫu).',
+  {...P('pastel-airy','Hoa Pastel Douyin','Sáng, mềm, đen nâng kiểu matte, trắng không cháy, màu pastel.',
     {light:4,contrast:-8,highlights:-20,shadows:10,whites:-4,vibrance:22,clarity:-5},
     {orange:{h:0,s:-4,l:4},yellow:{h:0,s:-8,l:2}}), curves:{master:[[0,30],[64,80],[190,206],[255,238]],r:[[0,0],[255,255]],g:[[0,0],[255,255]],b:[[0,0],[255,255]]}},
   P('true-color','True Color','Chỉnh tối thiểu để giữ màu hàng thật.',{contrast:4,highlights:-8,shadows:6,vibrance:4}),

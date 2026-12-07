@@ -7,6 +7,7 @@ import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from
 import { autoTone } from '/floral-adjust.js';
 import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, pipAnims, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinCanvas, overlayMedia } from './overlays.js';
 import { denoisedNow, denoiseProgress, denoiseStep } from './audio-fx.js';
+import { Subjects, FPS as MASK_FPS } from './subject.js';
 
 const $=(sel,el=document)=>el.querySelector(sel), $$=(sel,el=document)=>[...el.querySelectorAll(sel)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -44,6 +45,8 @@ class VideoStudio {
     this.customPresets=await Store.listPresets().catch(()=>[]);
     this.compositor.presets=this.presets;
     this.compositor.assets=new Assets(id=>this.media.get(id),()=>{ if(!this.player.playing) this.player.draw(); });
+    this.subjects=new Subjects(id=>this.media.get(id),()=>{ if(!this.player.playing) this.player.draw(); });
+    this.compositor.masks=(id,st)=>this.subjects.mask(id,st);
     let id; try{ id=localStorage.getItem(LAST); }catch{}
     const list=await Store.listProjects().catch(e=>{ this.toast('Không mở được kho dự án video: '+e.message,'error'); return []; });
     const p=list.find(x=>x.id===id)||list[0];
@@ -359,27 +362,61 @@ class VideoStudio {
       ${sec('motion','Chuyển động & keyframe',this.panelMotion(c).replace('<h4 class="vs-h4">Chuyển động & keyframe</h4>',''))}
       ${sec('crop','Cắt khung (crop)'+(g.crop?' · đang cắt':''),`${['left','right','top','bottom'].map(k=>this.slider(k,{left:'Cắt trái',right:'Cắt phải',top:'Cắt trên',bottom:'Cắt dưới'}[k],Math.round(cropSides(g.crop)[k]*100),0,45,1,'%','data-cropslider')).join('')}
         <button type="button" class="vs-btn sm" data-act="resetCrop">Bỏ cắt</button>`,!!g.crop)}
+      ${c.kind==='video'?sec('subject','Tách chủ thể'+(this.subjectInfo(c).have?' · đã tách':''),this.panelSubject(c),this.subjects.progress(c.mediaId)!==null||this.lassoing===c.id):''}
       ${sec('fade','Hiệu ứng vào / ra',`${this.slider('fadeIn','Hiện dần từ đen',c.fadeIn,0,2,.1,' s','data-clipslider')}
         ${this.slider('fadeOut','Tắt dần về đen',c.fadeOut,0,2,.1,' s','data-clipslider')}
         ${idx>0?`<button type="button" class="vs-btn sm" data-act="showTrans">⧓ Chuyển cảnh vào clip: ${esc(transitions[c.transition?.type||'none'])} – đổi</button>`:''}`,false)}`;
   }
+  // Clips under a behind-subject text that still need a matte.
+  clipsUnder(t){ return segments(this.project).filter(s=>s.start<t.end&&s.end>t.start&&s.clip.kind==='video').map(s=>s.clip); }
+  behindHint(t){
+    const need=this.clipsUnder(t).filter(c=>!this.subjectInfo(c).have), busy=need.some(c=>this.subjects.progress(c.mediaId)!==null);
+    if(!need.length) return '<p class="vs-note">✓ Chữ đang nằm sau chủ thể (người / bó hoa che lên chữ).</p>';
+    return `<p class="vs-note warn">${busy?'Đang tách chủ thể cho clip bên dưới… chữ sẽ nằm sau khi xong.':'Clip bên dưới chưa tách chủ thể nên chữ đang nằm trên.'}</p>${busy?'':'<button type="button" class="vs-btn sm primary" data-act="subjectForText">✦ Tách chủ thể ngay</button>'}`;
+  }
+  // Share of the clip's source range that already has a subject matte.
+  subjectInfo(c){ const cov=this.subjects.covers(c.mediaId,c.in,c.out); return {cov,have:cov>.9}; }
+  panelSubject(c){
+    const prog=this.subjects.progress(c.mediaId), {cov,have}=this.subjectInfo(c);
+    if(prog!==null) return `<p class="vs-note" data-subj-status>Đang tách chủ thể… ${Math.round(prog*100)}%</p><div class="vs-progress"><span style="width:${Math.round(prog*100)}%"></span></div>
+      <button type="button" class="vs-btn sm" data-act="subjectStop">Dừng</button>`;
+    if(this.lassoing===c.id) return `<p class="vs-note"><b>Khoanh một vòng quanh chủ thể</b> trên khung xem trước (giữ chuột và vẽ), thả chuột để bắt đầu tách.</p><button type="button" class="vs-btn sm" data-act="subjectLassoCancel">Hủy khoanh</button>`;
+    return `<p class="vs-note">Tách người / bó hoa khỏi nền cho từng khung (${MASK_FPS} khung/giây, khung giữa được nội suy). Dùng cho <b>chữ chạy phía sau chủ thể</b>. Xử lý ngay trên máy, không tải video lên mạng.</p>
+      ${cov>0?`<p class="vs-note">${have?'✓ Đã tách cho cả clip.':`Đã tách ${Math.round(cov*100)}% đoạn clip này.`}</p>`:''}
+      <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="subjectAuto">✦ ${cov>0?'Tách lại tự động':'Tự nhận chủ thể'}</button>
+        <button type="button" class="vs-btn" data-act="subjectLasso" title="Vẽ vòng quanh chủ thể ở khung đầu clip khi tự nhận chưa đúng">✎ Khoanh chủ thể</button></div>
+      ${cov>0?`<label class="vs-check"><input type="checkbox" id="vsShowMask" ${this.player.view.showMask?'checked':''}> Tô xanh vùng đã tách để kiểm tra</label>
+      <button type="button" class="vs-btn sm danger" data-act="subjectClear">Xóa dữ liệu tách</button>`:''}
+      <p class="vs-note">Nền trơn (phông studio, tường) cho viền chính xác nhất. Nền rối: nếu viền lệch, dùng “Khoanh chủ thể”. Clip 10 giây mất khoảng 1–2 phút trên máy tính thường.</p>`;
+  }
+  async runSubject(c,loop=null,quiet=false){
+    const m=this.media.get(c.mediaId); if(!m?.blob) return this.toast('Clip thiếu tệp gốc.','warn');
+    if(!quiet){ this.sel={type:'clip',id:c.id}; (this.secOpen??={}).subject=true; } this.renderInspector();
+    let last=0;
+    try{
+      const r=await this.subjects.process(m,c.in,c.out,{loop,onProgress:p=>{ const now=performance.now(); if(now-last<250) return; last=now;
+        const el=this.root.querySelector('[data-subj-status]'); if(el){ el.textContent=`Đang tách chủ thể… ${Math.round(p*100)}%`; const bar=el.nextElementSibling?.querySelector('span'); if(bar) bar.style.width=Math.round(p*100)+'%'; } }});
+      this.toast(`Đã tách chủ thể (${r.frames} khung, ${r.method==='border'?'nền trơn':'AI'}). Bật “Tô xanh vùng đã tách” để kiểm tra viền.`);
+    }catch(e){ if(e?.name!=='AbortError') this.toast(e.message||'Không tách được chủ thể.','error'); else this.toast('Đã dừng tách chủ thể.'); }
+    this.renderAll();
+  }
   panelStyle(){
     const has=this.project.clips.length;
-    const card=(n,title,from,desc,body)=>`<section class="vs-style-card"><header><span class="n">${n}</span><div><h4>${title}</h4><small>${from}</small></div></header><p>${desc}</p><div class="vs-btnrow">${body}</div></section>`;
+    const card=(n,title,from,desc,body)=>`<section class="vs-style-card"><header><span class="n">${n}</span><div><h4>${title}</h4></div></header><p>${desc}</p><div class="vs-btnrow">${body}</div></section>`;
     return `<h3 class="vs-h">Mẫu dựng nhanh</h3>
-      <p class="vs-sub">Mỗi mẫu là một bộ chỉnh làm sẵn theo video mẫu bạn gửi. Bấm một lần, có thể hoàn tác bằng Ctrl+Z. Chữ do bạn tự gõ.</p>
+      <p class="vs-sub">Mỗi mẫu là một bộ chỉnh làm sẵn. Bấm một lần, có thể hoàn tác bằng Ctrl+Z. Chữ do bạn tự gõ.</p>
       ${has?'':'<p class="vs-hint">Thêm clip hoa vào timeline trước, rồi chọn mẫu.</p>'}
-      ${card(1,'Hoa Pastel Douyin','Theo clip cắm hoa','Màu sáng mềm, đen nâng kiểu matte, trắng không cháy, pastel. Cắt thẳng theo nhịp khoảng 3 giây.',
+      ${card(1,'Hoa Pastel Douyin','','Màu sáng mềm, đen nâng kiểu matte, trắng không cháy, pastel. Cắt thẳng theo nhịp khoảng 3 giây.',
         `<button type="button" class="vs-btn primary" data-act="stylePastel" ${has?'':'disabled'}>Áp màu cho mọi clip</button><button type="button" class="vs-btn" data-act="styleTrim3" ${has?'':'disabled'}>Cắt gọn mỗi clip ≤ 3 giây</button>`)}
-      ${card(2,'Chuyển cảnh tốc độ mượt','Theo video AE “变速衔接转场”','Clip trước tăng tốc, phóng vào và nhòe; clip sau lao tới rồi chậm lại. Kèm màu pastel.',
+      ${card(2,'Chuyển cảnh tốc độ mượt','','Clip trước tăng tốc, phóng vào và nhòe; clip sau lao tới rồi chậm lại. Kèm màu pastel.',
         `<button type="button" class="vs-btn primary" data-act="styleRamp" ${has>1?'':'disabled title="Cần ít nhất 2 clip"'}>Áp cho mọi điểm nối</button><button type="button" class="vs-btn" data-template="subtitle">+ Phụ đề gọn</button>`)}
-      ${card(3,'Chữ điện ảnh','Theo video OpenFilm','Tiêu đề 2 tầng, chữ bay từng từ có vệt sáng, chữ trượt nhòe có gạch chân. Dòng đầu của “Tiêu đề 2 tầng” là dòng chữ nhỏ.',
+      ${card(3,'Chữ điện ảnh','','Tiêu đề 2 tầng, chữ bay từng từ có vệt sáng, chữ trượt nhòe có gạch chân. Dòng đầu của “Tiêu đề 2 tầng” là dòng chữ nhỏ.',
         `<button type="button" class="vs-btn" data-template="cine-title">+ Tiêu đề 2 tầng</button><button type="button" class="vs-btn" data-template="cine-fly">+ Chữ bay ánh sáng</button><button type="button" class="vs-btn" data-template="cine-slide">+ Trượt nhòe</button><button type="button" class="vs-btn" data-act="stylePastel" ${has?'':'disabled'}>Áp màu pastel</button>`)}
-      ${card(4,'Vòng icon xoay','Theo video CapCut “旋转图标”','Icon xếp vòng tròn, trồi lên nửa trên, xoay giật theo nhịp tay chạm. Bạn tự chọn icon (PNG nền trong suốt đẹp nhất).',
+      ${card(4,'Vòng icon xoay','','Icon xếp vòng tròn, trồi lên nửa trên, xoay giật theo nhịp tay chạm. Bạn tự chọn icon (PNG nền trong suốt đẹp nhất).',
         `<button type="button" class="vs-btn primary" data-act="addWheel">Chọn icon & tạo vòng</button>`)}
-      ${card(5,'Mở đầu & kết thúc','Theo video “片头+片尾”','Mở đầu: chữ to, video chỉ hiện trong nét chữ, chữ khép lại rồi màn tách đôi. Kết thúc: video thu vào khung tròn viền trắng + chữ kêu gọi theo dõi.',
+      ${card(5,'Mở đầu & kết thúc','','Mở đầu: chữ to, video chỉ hiện trong nét chữ, chữ khép lại rồi màn tách đôi. Kết thúc: video thu vào khung tròn viền trắng + chữ kêu gọi theo dõi.',
         `<button type="button" class="vs-btn primary" data-act="addIntro" ${has?'':'disabled'}>+ Chữ lồng video (đầu video)</button><button type="button" class="vs-btn" data-act="addOutro" ${has?'':'disabled'}>+ Khung tròn kết thúc</button>`)}
-      ${card(6,'Doodle vlog','Theo video “涂鸦开场”','Tự vẽ viền trắng theo cây, nhà, bình hoa – nét hiện dần đúng thứ tự bạn vẽ. Chữ viết tay, sticker hoa và hình chạy ngang.',
+      ${card(6,'Doodle vlog','','Tự vẽ viền trắng theo cây, nhà, bình hoa – nét hiện dần đúng thứ tự bạn vẽ. Chữ viết tay, sticker hoa và hình chạy ngang.',
         `<button type="button" class="vs-btn primary" data-act="addDoodle">✎ Vẽ viền tay</button><button type="button" class="vs-btn" data-template="handwrite">+ Chữ viết tay</button><button type="button" class="vs-btn" data-act="addRunner">+ Sticker chạy ngang</button><button type="button" class="vs-btn" data-act="addFlowers">+ Rải sticker hoa</button>`)}`;
   }
   overlayLabel(x){
@@ -432,7 +469,7 @@ class VideoStudio {
         <label class="vs-check"><input type="checkbox" data-ov="pop" ${o.pop?'checked':''}> Icon bật ra lúc xuất hiện</label>
         <label class="vs-check"><input type="checkbox" data-ov="blur" ${o.blur?'checked':''}> Nhòe chuyển động khi xoay</label>
         ${times}
-        <p class="vs-note">Chưa làm: tay che lên icon như video gốc (cần tách tay khỏi nền – sẽ có ở đợt tách nền).</p>
+        <p class="vs-note">Chưa hỗ trợ: bàn tay che lên icon.</p>
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     } else if(o?.kind==='doodle'){
       editor=`<h4 class="vs-h4">Vẽ tay (${o.strokes.length} nét)</h4>
@@ -658,12 +695,14 @@ class VideoStudio {
       <div class="vs-row2"><label>Màu chữ<input type="color" data-text="color" value="${t.color||'#ffffff'}" ${t.gradient?'disabled title="Mẫu ánh kim dùng màu vàng kim"':''}></label>
         ${usesAccent.has(t.anim)?`<label>Màu nhấn<input type="color" data-text="accent" value="${t.accent||'#FFD166'}"></label>`:'<span></span>'}</div>
       <p class="vs-note">Kéo chữ trực tiếp trên khung xem trước để đổi chỗ.${t.anim==='marquee'?' Chữ chạy hết một lượt trong đúng thời lượng: muốn chạy chậm hơn thì kéo dài đoạn chữ trên timeline.':''}</p>
+      ${t.behind?this.behindHint(t):''}
       <details class="vs-adv-box"><summary>Tùy chỉnh thêm</summary>
         <div class="vs-row2"><label>Phông<select data-text="font">${Object.entries(fontNames).map(([k,l])=>`<option value="${k}" ${t.font===k?'selected':''}>${l}</option>`).join('')}</select></label>
         <label>Độ đậm<select data-text="weight">${[[400,'Thường'],[500,'Vừa'],[600,'Đậm vừa'],[700,'Đậm'],[800,'Rất đậm']].map(([v,l])=>`<option value="${v}" ${+t.weight===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
         <div class="vs-row2"><label>Nền khung chữ<span class="vs-inline"><input type="checkbox" data-text="bgOn" ${t.bg?'checked':''}><input type="color" data-text="bg" value="${t.bg?t.bg.slice(0,7):'#1a2621'}"></span></label>
         <label>Dải nền ngang<span class="vs-inline"><input type="checkbox" data-text="bandOn" ${t.band?'checked':''}><input type="color" data-text="band" value="${t.band?t.band.slice(0,7):'#a65a42'}"></span></label></div>
         <label class="vs-check"><input type="checkbox" data-text="outline" ${t.outline?'checked':''}> Viền chữ</label>
+        <label class="vs-check"><input type="checkbox" data-text="behind" ${t.behind?'checked':''}> Đặt chữ phía sau chủ thể</label>
         <label class="vs-check"><input type="checkbox" data-text="shadow" ${t.shadow?'checked':''}> Đổ bóng</label>
         <div class="vs-seg" role="group" aria-label="Căn chữ">${[['left','Trái'],['center','Giữa'],['right','Phải']].map(([v,l])=>`<button type="button" data-text-align="${v}" aria-pressed="${t.align===v}">${l}</button>`).join('')}</div>
         ${this.slider('x','Vị trí ngang',Math.round(t.x*100),0,100,1,'%','data-textslider')}
@@ -847,6 +886,7 @@ class VideoStudio {
       if(t.dataset.relink){ if(t.files[0]) this.relink(t.dataset.relink,t.files[0]); return; }
       if(t.id==='vsPresetFile'){ this.importPresets(t.files[0]); return; }
       if(t.id==='vsSplit'){ this.player.view.split=t.checked?.5:undefined; this.player.draw(); return; }
+      if(t.id==='vsShowMask'){ this.player.view.showMask=t.checked; this.player.draw(); return; }
       if(t.id==='vsOrig'){ this.change(p=>p.originalAudio=t.checked,false); return; }
       if(t.id==='vsTarget'){ this.change(p=>p.targetDuration=t.value?+t.value:null); return; }
       if(t.id==='vsFileName') return;
@@ -979,6 +1019,13 @@ class VideoStudio {
       case 'undoStroke': { const o=this.find(); if(o?.strokes?.length) this.change(()=>o.strokes.pop()); return; }
       case 'clearStrokes': { const o=this.find(); if(o) this.change(()=>o.strokes=[]); return; }
       case 'addAdjust': return this.addAdjust();
+      case 'subjectAuto': { const c=this.find(); if(c?.kind==='video') this.runSubject(c); return; }
+      case 'subjectLasso': { const c=this.find(); if(c?.kind!=='video') return; const seg=segments(p).find(s=>s.clip.id===c.id);
+        this.player.pause(); this.player.seek(seg.start+.01); this.lassoing=c.id; this.canvas.classList.add('drawing'); return this.renderInspector(); }
+      case 'subjectLassoCancel': this.lassoing=null; this.canvas.classList.remove('drawing'); return this.renderInspector();
+      case 'subjectStop': { const c=this.find(); if(c) this.subjects.cancel(c.mediaId); return; }
+      case 'subjectClear': { const c=this.find(); if(c&&confirm('Xóa dữ liệu tách chủ thể của tệp này?')){ await this.subjects.clear(c.mediaId); this.renderAll(); } return; }
+      case 'subjectForText': { const t=this.find(); for(const c of (t?this.clipsUnder(t):[]).filter(c=>!this.subjectInfo(c).have)) await this.runSubject(c,null,true); return; }
       case 'layerUp': case 'layerDown': case 'layerTop': { const o=this.find(); if(this.sel?.type!=='overlay'||!o) return;
         // Later in the list = drawn later = on top (chữ luôn nằm trên mọi lớp).
         this.change(q=>{ const a=q.overlays, i=a.indexOf(o); a.splice(i,1); a.splice(act==='layerTop'?a.length:act==='layerUp'?Math.min(a.length,i+1):Math.max(0,i-1),0,o); }); return; }
@@ -1105,6 +1152,10 @@ class VideoStudio {
     // Show the effect straight away, then let the user type.
     this.player.pause(); this.player.seek(t.start); this.player.play();
     const box=$('#vsTextInput',this.root); if(box){ box.focus(); box.select(); }
+    // Behind-subject templates need a matte of the clip underneath: start it right away.
+    if(t.behind){ const need=this.clipsUnder(t).filter(c=>!this.subjectInfo(c).have&&this.subjects.progress(c.mediaId)===null);
+      if(need.length){ this.toast('Đang tự tách chủ thể của clip bên dưới để chữ nằm phía sau. Bạn cứ gõ chữ trong lúc chờ.');
+        (async()=>{ for(const c of need) await this.runSubject(c,null,true); this.renderAll(); })(); } }
   }
   async savePreset(){
     const t=this.colorTarget(); if(!t) return;
@@ -1145,7 +1196,8 @@ class VideoStudio {
     let last=0;
     try{
       const project=structuredClone(this.project);
-      const {blob,info}=await exportVideo({project,getMedia:id=>this.media.get(id),presets:this.presets,signal:ctrl.signal,
+      for(const c of project.clips) if(c.kind==='video'&&this.subjects.set(c.mediaId)===undefined) await this.subjects.loading.get(c.mediaId);
+      const {blob,info}=await exportVideo({project,getMedia:id=>this.media.get(id),presets:this.presets,signal:ctrl.signal,masks:(id,st)=>this.subjects.mask(id,st),
         onProgress:(f,label)=>{ this.exportJob.frac=f; this.exportJob.label=label; const now=performance.now(); if(now-last>200){ last=now; const bar=$('.vs-progress',this.root); if(bar){ bar.querySelector('span').style.width=Math.round(f*100)+'%'; bar.querySelector('p').textContent=`${label} · ${Math.round(f*100)}%`; } } }});
       if(!blob.size) throw Error('Tệp xuất rỗng.');
       // Verify the file decodes before offering it.
@@ -1230,6 +1282,7 @@ class VideoStudio {
       const rect=this.canvas.getBoundingClientRect(), sx=this.canvas.width/rect.width, sy=this.canvas.height/rect.height;
       const px=(e.clientX-rect.left)*sx, py=(e.clientY-rect.top)*sy;
       if(this.picking){ this.pickWhite(px,py); return; }
+      if(this.lassoing){ e.preventDefault(); this.drawLasso(e,rect); return; }
       const dz=this.sel?.type==='overlay'?this.find():null;
       if(this.drawing&&dz?.kind==='doodle'){
         e.preventDefault(); this.player.pause(); this.begin();
@@ -1248,6 +1301,23 @@ class VideoStudio {
     // Curves editor lives inside the panel; it is wired after each render.
     const wire=()=>{ const cv=$('#vsCurve',this.root); if(cv&&!cv.dataset.wired){ cv.dataset.wired='1'; this.wireCurve(cv); } };
     for(const id of ['#vsPanel','#vsLib']) new MutationObserver(wire).observe($(id,this.root),{childList:true});
+  }
+  // Lasso around the subject on the preview; points are converted to the clip's source frame.
+  drawLasso(e,rect){
+    const c=this.project.clips.find(x=>x.id===this.lassoing); if(!c){ this.lassoing=null; return; }
+    const pts=[], ctx=this.canvas.getContext('2d'), sx=this.canvas.width/rect.width, sy=this.canvas.height/rect.height;
+    const add=ev=>{ const x=(ev.clientX-rect.left)*sx, y=(ev.clientY-rect.top)*sy; pts.push([x,y]); this.player.draw();
+      ctx.save(); ctx.lineWidth=Math.max(2,this.canvas.width/200); ctx.strokeStyle='#12A594'; ctx.setLineDash([8,6]); ctx.beginPath(); pts.forEach(([a,b],i)=>i?ctx.lineTo(a,b):ctx.moveTo(a,b)); ctx.stroke(); ctx.restore(); };
+    const up=async()=>{ removeEventListener('pointermove',add); removeEventListener('pointerup',up);
+      this.lassoing=null; this.canvas.classList.remove('drawing');
+      if(pts.length<6){ this.renderInspector(); return this.toast('Vòng khoanh quá nhỏ. Hãy vẽ một vòng quanh chủ thể.','warn'); }
+      const seg=segments(this.project).find(s=>s.clip.id===c.id), el=this.player.segElement(seg), W=this.canvas.width, H=this.canvas.height;
+      const vw=el?.videoWidth||1, vh=el?.videoHeight||1, {sourceMatrix}=await import('./color.js');
+      const geo=geoAt(c,this.player.t-seg.start), m=sourceMatrix(W,H,vw,vh,geo), cr=geo.crop||{x:0,y:0,w:1,h:1};
+      const loop=pts.map(([x,y])=>{ const u=m[0]*x+m[3]*y+m[6], v=m[1]*x+m[4]*y+m[7]; return {x:clamp(cr.x+u*cr.w,0,1),y:clamp(cr.y+v*cr.h,0,1)}; });
+      this.runSubject(c,loop);
+    };
+    add(e); addEventListener('pointermove',add); addEventListener('pointerup',up);
   }
   wireCurve(cv){
     const ctx=cv.getContext('2d');

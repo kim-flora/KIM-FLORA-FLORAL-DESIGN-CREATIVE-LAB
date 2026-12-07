@@ -1,6 +1,7 @@
 // Timeline model, frame compositor and preview player.
 // The same compose() draws every preview and every exported frame.
-import { ColorRenderer, effectiveSettings, emptyColor, isNeutral } from './color.js';
+import { ColorRenderer, effectiveSettings, emptyColor, isNeutral, sourceMatrix } from './color.js';
+import { maskTransform } from './subject.js';
 import { uid } from './ids.js';
 import { drawTexts, newText, textAnimations, wrapLines } from './text-fx.js';
 import { drawOverlays } from './overlays.js';
@@ -156,6 +157,22 @@ export class Compositor {
     ctx.drawImage(this.color.render(ctx.canvas,W,H,W,H,s,{fit:'fill'},view),0,0);
     drawFrameFx(ctx,W,H,s);
   }
+  // Subject matte of the clip on screen, mapped to output pixels (in this.cutBuf, white + alpha).
+  subjectMask(W,H,L,t){
+    const c=L.seg.clip; if(!this.masks||c.kind!=='video') return null;
+    const m=this.masks(c.mediaId,sourceTime(L.seg,t)); if(!m) return null;
+    const geo=geoAt(c,t-L.seg.start), T=maskTransform(sourceMatrix(W,H,m.width,m.height,geo),m.width,m.height,geo.crop); if(!T) return null;
+    const b=this.cutBuf??=document.createElement('canvas'); if(b.width!==W||b.height!==H){ b.width=W; b.height=H; }
+    const x=b.getContext('2d'); x.setTransform(1,0,0,1,0,0); x.globalCompositeOperation='source-over'; x.clearRect(0,0,W,H);
+    const cr=geo.crop||{x:0,y:0,w:1,h:1}, sx=cr.x*m.width, sy=cr.y*m.height, sw=cr.w*m.width, sh=cr.h*m.height;
+    x.imageSmoothingQuality='high'; x.setTransform(...T); x.drawImage(m,sx,sy,sw,sh,sx,sy,sw,sh); x.setTransform(1,0,0,1,0,0);
+    return b;
+  }
+  subjectCut(ctx,W,H,L,t){
+    const b=this.subjectMask(W,H,L,t); if(!b) return null;
+    const x=b.getContext('2d'); x.globalCompositeOperation='source-in'; x.drawImage(ctx.canvas,0,0); x.globalCompositeOperation='source-over';
+    return b;
+  }
   // pips: Map overlayId → {src,sw,sh,rot} for video picture-in-picture layers.
   compose(ctx,W,H,project,layers,t,view={},pips=null){
     ctx.save(); ctx.globalAlpha=1; ctx.filter='none';
@@ -168,7 +185,15 @@ export class Compositor {
       blend(ctx,W,H,buf[0].canvas,buf[1].canvas,smooth(q),B.seg.clip.transition.type,q);
     }
     drawOverlays(ctx,W,H,project.overlays,t,this.assets,{grade:o=>this.grade(ctx,W,H,o,view),pip:o=>pips?.get(o.id)});
-    drawTexts(ctx,W,H,project.texts,t);
+    // "Chữ sau chủ thể": behind-texts first, then the subject cut out of the frame so far, then the rest.
+    const texts=project.texts||[], main=!layers?.length?null:layers.length===1||!layers[1].seg.trans?layers[layers.length-1]:null;
+    const behind=texts.filter(x=>x.behind&&t>=x.start&&t<x.end&&String(x.text||'').trim());
+    if(view.showMask&&main){ const m=this.subjectMask(W,H,main,t); if(m){ const b=this.cutBuf; const x=b.getContext('2d'); x.globalCompositeOperation='source-in'; x.fillStyle='rgba(18,165,148,.55)'; x.fillRect(0,0,W,H); x.globalCompositeOperation='source-over'; ctx.drawImage(b,0,0); } }
+    if(behind.length){
+      const cut=main&&!view.bypass?this.subjectCut(ctx,W,H,main,t):null;
+      drawTexts(ctx,W,H,behind,t); if(cut) ctx.drawImage(cut,0,0);
+      drawTexts(ctx,W,H,texts.filter(x=>!x.behind),t);
+    } else drawTexts(ctx,W,H,texts,t);
     ctx.restore();
   }
 }
@@ -323,7 +348,8 @@ export class Player {
     }
     for(const el of this.els.values()) if(!used.has(el)&&!el.paused) el.pause?.();
     if(!stall) this.t+=dt;
-    if(this.t>=total-1e-4){ this.t=total; this.pause(); this.onTime?.(this.t); return; }
+    // Stop on the last frame (not past it), so the preview does not go black at the end.
+    if(this.t>=total-1e-4){ this.t=Math.max(0,total-1e-3); this.pause(); this.onTime?.(this.t); return; }
     this.syncMusic(false); this.dnSync(stall?[]:this.dnWanted); this.draw(); this.onTime?.(this.t);
     this.raf=requestAnimationFrame(()=>this.loop());
   }

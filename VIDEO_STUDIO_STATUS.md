@@ -85,6 +85,15 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 - **Hoàn tác / Làm lại** có nhãn chữ ở đầu trang và trên thanh timeline.
 - Đã kiểm (Playwright + ffprobe): hoàn tác/làm lại, 5 tab Điều chỉnh không trùng bộ vẽ đường cong, lớp điều chỉnh làm tối khung (trung bình 126 → 67 khi Phơi sáng −60), thêm lớp phủ từ ô Media, đổi thứ tự lớp, giảm ồn chạy xong và xuất MP4 có lớp phủ + lớp điều chỉnh + tiếng lớp phủ.
 
+## Chữ sau chủ thể + Tách chủ thể (07/12)
+
+- **Tách chủ thể** (clip → mục “Tách chủ thể”): “Tự nhận chủ thể” hoặc “Khoanh chủ thể” (vẽ vòng trên khung xem). Mỗi giây 10 khung, khung giữa nội suy. Nền trơn → mô hình màu viền (nhanh, viền sát); nền rối → AI MagicTouch trên máy (cùng bộ với Chỉnh sửa ảnh), bám theo khung trước. Dữ liệu tách lưu trong IndexedDB (kho mới `masks`, DB lên version 2, các kho cũ giữ nguyên), gắn với tệp media; xóa khi tệp không còn dùng.
+- **Chữ sau chủ thể**: ô “Đặt chữ phía sau chủ thể” cho mọi chữ; mẫu mới **“Màn chữ sau chủ thể”** (các hàng chữ rơi xuống lần lượt, xen 2 màu, viền trắng, trôi ngang) tự tách chủ thể clip bên dưới khi thêm.
+- Kiểm tra viền: “Tô xanh vùng đã tách”.
+- Đã kiểm (Playwright + ffmpeg) trên clip nền trơn có chủ thể di chuyển: tách 40 khung trong ~6 giây, chữ nằm sau chủ thể ở xem trước và video xuất, đúng cả khi clip bị crop + phóng 130 %.
+- **Chưa kiểm được**: đường AI cho nền rối (mô hình chỉ có trên bản dựng Vercel, môi trường thử không tải được); trong lúc chuyển cảnh giữa 2 clip, chữ tạm nằm trên.
+- Bỏ dòng “Theo video …” trên các thẻ Mẫu; xem trước dừng ở khung cuối thay vì màn đen.
+
 ## Kiểm thử thực tế
 
 Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebGL dùng SwiftShader (phần mềm, **không có GPU**). Tệp mẫu do ffmpeg tạo (bảng màu thử, ảnh hoa có sẵn trong repo, âm sine), không dùng dữ liệu thật.

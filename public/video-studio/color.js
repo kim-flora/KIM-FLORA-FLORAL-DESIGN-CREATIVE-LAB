@@ -1,0 +1,304 @@
+// Video color engine. The tone and color math is a GPU port of
+// public/floral-adjust.js (applyAdjustments) so a setting looks the same in
+// Photo Studio and Video Studio. Preview and export both render through this
+// file; no CSS filter is used for color.
+import { hslRanges } from '/floral-adjust.js';
+
+export const toneKeys = ['light','contrast','highlights','shadows','whites','blacks','gamma'];
+export const colorKeys = ['temp','tint','vibrance','sat'];
+export const detailKeys = ['clarity','sharpen'];
+export const sliderKeys = [...toneKeys, ...colorKeys, ...detailKeys];
+export const sliderLabels = {
+  light:'Phơi sáng', contrast:'Tương phản', highlights:'Vùng sáng', shadows:'Vùng tối', whites:'Điểm trắng', blacks:'Điểm đen', gamma:'Gamma',
+  temp:'Nhiệt độ màu (−lạnh / +ấm)', tint:'Tint (−xanh lá / +hồng tím)', vibrance:'Độ rực thông minh', sat:'Bão hòa',
+  clarity:'Độ trong (clarity)', sharpen:'Độ nét'
+};
+export { hslRanges };
+
+const linearCurve = () => [[0,0],[255,255]];
+export function emptyAdjust(){
+  const a = {}; for (const k of sliderKeys) a[k] = 0;
+  a.hsl = {}; for (const [key] of hslRanges) a.hsl[key] = {h:0,s:0,l:0};
+  a.curves = {master:linearCurve(), r:linearCurve(), g:linearCurve(), b:linearCurve()};
+  return a;
+}
+export const emptyColor = () => ({presetId:null, intensity:100, adj:emptyAdjust()});
+
+// Presets are starting points in the same units as the Photo Studio sliders.
+// They never touch geometry, and every value can be refined afterwards.
+const P = (id,name,note,v,hsl={}) => ({id,name,note,values:v,hsl});
+export const builtInPresets = [
+  P('douyin-white','Douyin Natural White','Trắng tự nhiên, không ám vàng; vùng sáng giữ chi tiết cánh hoa.',
+    {light:6,contrast:8,highlights:-18,shadows:10,whites:8,blacks:-4,temp:-8,vibrance:8,sat:-4,clarity:6},
+    {orange:{h:0,s:-10,l:6},yellow:{h:0,s:-15,l:0}}),
+  P('douyin-dark','Douyin Soft Dark','Nền tối nhẹ có chiều sâu, hoa sáng rõ; không đẩy đen quá mức.',
+    {light:-6,contrast:12,highlights:-10,shadows:-6,whites:10,blacks:-10,temp:-6,vibrance:10,clarity:8},
+    {orange:{h:0,s:-8,l:8},yellow:{h:0,s:-12,l:0}}),
+  P('true-color','True Color','Chỉnh tối thiểu để giữ màu hàng thật.',{contrast:4,highlights:-8,shadows:6,vibrance:4}),
+  P('korean-soft','Korean Soft','Sáng, mềm, tương phản thấp.',
+    {light:10,contrast:-10,highlights:-15,shadows:14,blacks:8,sat:-8,temp:-3,tint:3,clarity:-8},{orange:{h:0,s:0,l:6}}),
+  P('clean-product','Clean Product','Nền sạch, sản phẩm nét rõ.',{light:8,contrast:10,highlights:-10,whites:14,blacks:-6,temp:-6,vibrance:6,sharpen:12}),
+  P('fine-art','Fine Art','Trầm, bão hòa thấp, đen hơi nâng.',{light:-4,contrast:6,highlights:-20,shadows:4,blacks:6,sat:-12,temp:4,clarity:10}),
+  P('soft-pastel','Soft Pastel','Sáng nhạt, màu phấn.',{light:12,contrast:-16,highlights:-12,blacks:12,sat:-18,vibrance:6,tint:4}),
+  P('cinematic-neutral','Cinematic Neutral','Trung tính, giảm bão hòa, giữ vùng sáng.',{contrast:10,highlights:-16,shadows:6,whites:-6,blacks:-6,sat:-10,temp:-4,tint:-2,clarity:6}),
+  P('dark-background','Dark Background','Nền tối sâu, chủ thể nổi.',{light:-10,contrast:14,highlights:-6,shadows:-10,whites:12,blacks:-14,vibrance:8,clarity:8}),
+  P('christmas','Christmas','Đỏ và xanh lá đậm hơn, ấm nhẹ.',{contrast:10,highlights:-10,temp:6,vibrance:8},{red:{h:0,s:12,l:0},green:{h:0,s:8,l:-6}}),
+  P('nail-closeup','Nail Close-up','Cận cảnh nail: nét bề mặt, da tay sáng đều.',{light:6,contrast:6,highlights:-12,temp:-4,vibrance:6,clarity:8,sharpen:18},{orange:{h:0,s:-6,l:6}})
+];
+
+// Effective settings = preset × intensity + user adjustments.
+export function effectiveSettings(color, presets = builtInPresets){
+  const out = emptyAdjust(), adj = color?.adj || emptyAdjust();
+  const preset = presets.find(p => p.id === color?.presetId);
+  const k = preset ? Math.max(0, Math.min(100, color.intensity ?? 100)) / 100 : 0;
+  for (const key of sliderKeys) out[key] = (preset?.values[key] || 0) * k + (adj[key] || 0);
+  for (const [key] of hslRanges) for (const c of ['h','s','l'])
+    out.hsl[key][c] = (preset?.hsl?.[key]?.[c] || 0) * k + (adj.hsl?.[key]?.[c] || 0);
+  out.curves = adj.curves || out.curves;
+  return out;
+}
+export function isNeutral(s){
+  if (sliderKeys.some(k => s[k])) return false;
+  if (Object.values(s.hsl).some(v => v.h || v.s || v.l)) return false;
+  return Object.values(s.curves).every(isIdentityCurve);
+}
+export const isIdentityCurve = pts => pts.length === 2 && pts[0][0] === 0 && pts[0][1] === 0 && pts[1][0] === 255 && pts[1][1] === 255;
+
+// Monotone cubic (Fritsch–Carlson) so curves never overshoot between anchors.
+export function curveTable(points){
+  const pts = [...points].sort((a,b) => a[0]-b[0]);
+  const n = pts.length, t = new Float32Array(256);
+  if (n < 2) { for (let i=0;i<256;i++) t[i]=i; return t; }
+  const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]), d = [], m = new Array(n);
+  for (let i=0;i<n-1;i++) d.push((ys[i+1]-ys[i]) / Math.max(1e-6, xs[i+1]-xs[i]));
+  m[0] = d[0]; m[n-1] = d[n-2];
+  for (let i=1;i<n-1;i++) m[i] = d[i-1]*d[i] <= 0 ? 0 : (d[i-1]+d[i])/2;
+  for (let i=0;i<n-1;i++) {
+    if (!d[i]) { m[i]=m[i+1]=0; continue; }
+    const a = m[i]/d[i], b = m[i+1]/d[i], s = a*a+b*b;
+    if (s > 9) { const r = 3/Math.sqrt(s); m[i]=r*a*d[i]; m[i+1]=r*b*d[i]; }
+  }
+  for (let x=0;x<256;x++){
+    let y;
+    if (x <= xs[0]) y = ys[0]; else if (x >= xs[n-1]) y = ys[n-1];
+    else {
+      let i = 0; while (x > xs[i+1]) i++;
+      const h = xs[i+1]-xs[i], u = (x-xs[i])/h, u2=u*u, u3=u2*u;
+      y = (2*u3-3*u2+1)*ys[i] + (u3-2*u2+u)*h*m[i] + (-2*u3+3*u2)*ys[i+1] + (u3-u2)*h*m[i+1];
+    }
+    t[x] = Math.max(0, Math.min(255, y));
+  }
+  return t;
+}
+function lutBytes(curves){
+  const master = curveTable(curves.master), ch = [curveTable(curves.r), curveTable(curves.g), curveTable(curves.b)];
+  const out = new Uint8Array(256*4);
+  for (let i=0;i<256;i++){
+    const m = master[i], lo = Math.floor(m), f = m-lo, hi = Math.min(255, lo+1);
+    for (let c=0;c<3;c++) out[i*4+c] = Math.round(ch[c][lo]*(1-f) + ch[c][hi]*f);
+    out[i*4+3] = 255;
+  }
+  return out;
+}
+
+const VERT = `#version 300 es
+in vec2 p; out vec2 o;
+void main(){ o = (p*0.5+0.5); gl_Position = vec4(p,0.,1.); }`;
+
+const FRAG = `#version 300 es
+precision highp float;
+in vec2 o; out vec4 outColor;
+uniform sampler2D src; uniform sampler2D lut;
+uniform vec2 outSize; uniform vec2 srcSize;
+uniform mat3 toSrc;            // output pixel -> source uv (0..1)
+uniform vec4 crop;             // x,y,w,h in source uv
+uniform float bypass;          // 1 = no grading (before view)
+uniform float splitX;          // output x (0..1) left of which grading is off; <0 disables
+uniform float gain, contr, satur, warm, tint, hi, sh, wh, bl, vib, clar, sharp, gammaExp;
+uniform float basic, useLut, hslOn;
+uniform vec3 hslAdj[8]; uniform float hslCenter[8];
+uniform float fineR, coarseR;
+
+vec4 tap(vec2 uv){ return textureLod(src, crop.xy + clamp(uv,0.,1.)*crop.zw, 0.); }
+vec4 tapL(vec2 uv,float l){ return textureLod(src, crop.xy + clamp(uv,0.,1.)*crop.zw, l); }
+float luma(vec3 c){ return dot(c, vec3(.2126,.7152,.0722)); }
+vec3 rgb2hsl(vec3 c){
+  float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)), l=(mx+mn)*.5, d=mx-mn;
+  if(d<=0.) return vec3(0.,0.,l);
+  float s=d/(1.-abs(2.*l-1.)), h;
+  if(mx==c.r) h=mod((c.g-c.b)/d,6.); else if(mx==c.g) h=(c.b-c.r)/d+2.; else h=(c.r-c.g)/d+4.;
+  h*=60.; if(h<0.) h+=360.;
+  return vec3(h,s,l);
+}
+vec3 hsl2rgb(vec3 v){
+  float h=v.x,s=v.y,l=v.z,c=(1.-abs(2.*l-1.))*s,x=c*(1.-abs(mod(h/60.,2.)-1.)),m=l-c*.5; vec3 r;
+  if(h<60.) r=vec3(c,x,0); else if(h<120.) r=vec3(x,c,0); else if(h<180.) r=vec3(0,c,x);
+  else if(h<240.) r=vec3(0,x,c); else if(h<300.) r=vec3(x,0,c); else r=vec3(c,0,x);
+  return r+m;
+}
+void main(){
+  vec2 px = vec2(o.x, 1.-o.y) * outSize;
+  vec3 q = toSrc * vec3(px, 1.);
+  vec2 uv = q.xy;
+  if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){ outColor=vec4(0.); return; }
+  vec4 base = tap(uv);
+  if(bypass>.5 || (splitX>=0. && o.x<splitX)){ outColor=vec4(base.rgb,1.); return; }
+  vec3 c = base.rgb*255.;
+  float lum0 = luma(c);
+  vec2 tx = 1./srcSize/crop.zw;
+  if(basic>.5){
+    c.r*=1.+.24*warm; c.b*=1.-.24*warm;
+    float l0=luma(c);
+    c = 128.+((vec3(l0)+(c-vec3(l0))*satur)*gain-128.)*contr;
+  }
+  if(tint!=0.){ c*=vec3(1.+.12*tint,1.-.16*tint,1.+.12*tint); }
+  if(hi!=0.||sh!=0.||wh!=0.||bl!=0.){
+    float l=clamp(luma(c)/255.,0.,1.);
+    float shW=(1.-l)*(1.-l), hiW=l*l, blW=pow(1.-l,4.), whW=pow(l,4.);
+    float delta=96.*(sh*shW*(sh>0.?1.:.8)+hi*hiW*(hi>0.?.7:1.))+70.*(wh*whW+bl*blW);
+    c+=delta;
+  }
+  if(clar!=0.||sharp!=0.){
+    // Gaussian-like 7x7 kernel (the 3-pass box blur of the photo engine at radius 1);
+    // the coarse blur samples a prefiltered mip level so wide radii stay smooth.
+    float b2=luma(c), mid=1.-abs(b2/127.5-1.), d=0.;
+    float K[7]=float[7](1.,3.,6.,7.,6.,3.,1.);
+    if(sharp!=0.){
+      float s=0.;
+      for(int i=0;i<7;i++) for(int j=0;j<7;j++) s+=K[i]*K[j]*luma(tapL(uv+vec2(float(i-3),float(j-3))*tx*fineR,0.).rgb);
+      d+=sharp*1.6*(lum0-s/729.*255.);
+    }
+    if(clar!=0.){
+      float s=0., lod=max(0.,log2(coarseR)-.5);
+      for(int i=0;i<7;i++) for(int j=0;j<7;j++) s+=K[i]*K[j]*luma(tapL(uv+vec2(float(i-3),float(j-3))*tx*coarseR,lod).rgb);
+      d+=clar*.9*mid*(lum0-s/729.*255.);
+    }
+    c+=d;
+  }
+  if(vib!=0.){
+    float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)), s=mx>0.?(mx-mn)/mx:0.;
+    float amt=vib*(vib>0.?pow(max(0.,1.-s),1.4)*1.1:1.);
+    float l2=luma(c); c=vec3(l2)+(c-vec3(l2))*(1.+amt);
+  }
+  if(hslOn>.5){
+    vec3 v=rgb2hsl(clamp(c,0.,255.)/255.);
+    if(v.y>.02){
+      float dh=0.,ds=0.,dl=0.;
+      for(int i=0;i<8;i++){
+        float dist=abs(v.x-hslCenter[i]); if(dist>180.) dist=360.-dist;
+        float w=max(0.,1.-dist/38.); if(w<=0.) continue;
+        float ww=w*w*(3.-2.*w);
+        dh+=hslAdj[i].x*ww*.3; ds+=hslAdj[i].y*ww/100.; dl+=hslAdj[i].z*ww/100.;
+      }
+      float pres=min(1.,v.y*3.);
+      v.x=mod(v.x+dh*pres+360.,360.);
+      v.y=clamp(v.y*(1.+ds),0.,1.);
+      v.z=clamp(v.z+dl*.35*pres*4.*v.z*(1.-v.z),0.,1.);
+      c=hsl2rgb(v)*255.;
+    }
+  }
+  c=clamp(c,0.,255.);
+  if(gammaExp!=1.) c=255.*pow(c/255.,vec3(gammaExp));
+  if(useLut>.5){
+    vec3 f=c/255.*(255./256.)+.5/256.;
+    c=vec3(texture(lut,vec2(f.r,.5)).r,texture(lut,vec2(f.g,.5)).g,texture(lut,vec2(f.b,.5)).b)*255.;
+  }
+  outColor=vec4(c/255.,1.);
+}`;
+
+function compile(gl,type,src){
+  const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw Error('Shader: '+gl.getShaderInfoLog(s));
+  return s;
+}
+
+// Geometry of a clip inside the output frame.
+// fit: 'fit' (contain) | 'fill' (cover); scale multiplies; x,y offset in output fractions;
+// rotate 0/90/180/270; flipH/flipV.
+export function sourceMatrix(outW,outH,srcW,srcH,geo={}){
+  const rot = ((geo.rotate||0)%360+360)%360, swap = rot===90||rot===270;
+  const cw = (geo.crop?.w ?? 1)*srcW, ch = (geo.crop?.h ?? 1)*srcH;
+  const vw = swap?ch:cw, vh = swap?cw:ch;
+  const fit = geo.fit==='fit' ? Math.min(outW/vw,outH/vh) : Math.max(outW/vw,outH/vh);
+  const s = fit*(geo.scale||1);
+  const dw = vw*s, dh = vh*s;
+  const cx = outW/2 + (geo.x||0)*outW, cy = outH/2 + (geo.y||0)*outH;
+  // Inverse: output px -> centered -> unrotate -> normalized uv in cropped source.
+  const a = -rot*Math.PI/180, cos=Math.cos(a), sin=Math.sin(a);
+  const sx = (geo.flipH?-1:1)/(swap?dh:dw), sy = (geo.flipV?-1:1)/(swap?dw:dh);
+  // uv = S * R * (p - c) + 0.5
+  const m00=sx*cos, m01=-sx*sin, m10=sy*sin, m11=sy*cos;
+  const tx = .5 - (m00*cx + m01*cy), ty = .5 - (m10*cx + m11*cy);
+  // column-major mat3 for WebGL
+  return new Float32Array([m00,m10,0, m01,m11,0, tx,ty,1]);
+}
+
+export class ColorRenderer {
+  constructor(){
+    this.canvas = document.createElement('canvas');
+    const gl = this.canvas.getContext('webgl2',{premultipliedAlpha:false,preserveDrawingBuffer:true,alpha:true,antialias:false});
+    if(!gl) throw Error('Trình duyệt này chưa hỗ trợ WebGL2, chưa thể chỉnh màu video.');
+    this.gl = gl;
+    const prog = gl.createProgram();
+    gl.attachShader(prog,compile(gl,gl.VERTEX_SHADER,VERT));
+    gl.attachShader(prog,compile(gl,gl.FRAGMENT_SHADER,FRAG));
+    gl.linkProgram(prog);
+    if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(prog));
+    this.prog = prog; gl.useProgram(prog);
+    const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+    this.u = {};
+    for(const n of ['src','lut','outSize','srcSize','toSrc','crop','bypass','splitX','gain','contr','satur','warm','tint','hi','sh','wh','bl','vib','clar','sharp','gammaExp','basic','useLut','hslOn','hslAdj','hslCenter','fineR','coarseR'])
+      this.u[n] = gl.getUniformLocation(prog,n);
+    this.tex = this.texture(); this.lutTex = this.texture();
+    gl.uniform1i(this.u.src,0); gl.uniform1i(this.u.lut,1);
+    gl.uniform1fv(this.u.hslCenter,new Float32Array(hslRanges.map(r=>r[2])));
+    this.lutKey = '';
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  }
+  texture(){
+    const gl=this.gl, t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t);
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+    return t;
+  }
+  // source: HTMLVideoElement | HTMLImageElement | ImageBitmap | canvas | VideoFrame
+  render(source, srcW, srcH, outW, outH, settings, geo={}, view={}){
+    const gl=this.gl, u=this.u, s=settings;
+    if(this.canvas.width!==outW||this.canvas.height!==outH){ this.canvas.width=outW; this.canvas.height=outH; }
+    gl.viewport(0,0,outW,outH); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,this.tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+    const curvesOn = !Object.values(s.curves).every(isIdentityCurve);
+    if(curvesOn){
+      const key = JSON.stringify(s.curves);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D,this.lutTex);
+      if(key!==this.lutKey){ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,256,1,0,gl.RGBA,gl.UNSIGNED_BYTE,lutBytes(s.curves)); this.lutKey=key; }
+    }
+    gl.uniform2f(u.outSize,outW,outH); gl.uniform2f(u.srcSize,srcW,srcH);
+    gl.uniformMatrix3fv(u.toSrc,false,sourceMatrix(outW,outH,srcW,srcH,geo));
+    const c=geo.crop||{x:0,y:0,w:1,h:1}; gl.uniform4f(u.crop,c.x,c.y,c.w,c.h);
+    gl.uniform1f(u.bypass,view.bypass?1:0); gl.uniform1f(u.splitX,view.split??-1);
+    gl.uniform1f(u.basic,(s.light||s.contrast||s.temp||s.sat)?1:0);
+    gl.uniform1f(u.gain,2**((s.light||0)/65)); gl.uniform1f(u.contr,2**((s.contrast||0)/65));
+    gl.uniform1f(u.satur,1+(s.sat||0)/100); gl.uniform1f(u.warm,(s.temp||0)/100);
+    gl.uniform1f(u.tint,(s.tint||0)/100);
+    gl.uniform1f(u.hi,(s.highlights||0)/100); gl.uniform1f(u.sh,(s.shadows||0)/100);
+    gl.uniform1f(u.wh,(s.whites||0)/100); gl.uniform1f(u.bl,(s.blacks||0)/100);
+    gl.uniform1f(u.vib,(s.vibrance||0)/100); gl.uniform1f(u.clar,(s.clarity||0)/100); gl.uniform1f(u.sharp,(s.sharpen||0)/100);
+    gl.uniform1f(u.gammaExp,2**(-(s.gamma||0)/100));
+    // Blur radii follow the photo engine: relative to the source long side.
+    const long=Math.max(srcW*c.w,srcH*c.h);
+    // A 3-pass box of radius r has sigma ≈ sqrt(r(r+1)); the 7x7 kernel has sigma √2 per step.
+    const step=r=>Math.sqrt(r*(r+1))/Math.SQRT2;
+    gl.uniform1f(u.fineR,step(Math.max(1,Math.round(long/1400)))); gl.uniform1f(u.coarseR,step(Math.max(2,Math.round(long/70))));
+    if(s.clarity){ gl.activeTexture(gl.TEXTURE0); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D); }
+    else { gl.activeTexture(gl.TEXTURE0); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); }
+    const adj=hslRanges.map(([k])=>s.hsl[k]||{h:0,s:0,l:0});
+    gl.uniform1f(u.hslOn,adj.some(v=>v.h||v.s||v.l)?1:0);
+    gl.uniform3fv(u.hslAdj,new Float32Array(adj.flatMap(v=>[v.h||0,v.s||0,v.l||0])));
+    gl.uniform1f(u.useLut,curvesOn?1:0);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    return this.canvas;
+  }
+}

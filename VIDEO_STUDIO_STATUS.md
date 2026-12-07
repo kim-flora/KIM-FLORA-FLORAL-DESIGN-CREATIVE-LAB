@@ -1,0 +1,90 @@
+# VIDEO_STUDIO_STATUS — KF-LAB-20261207-VIDEO
+
+- Đặc tả: `AI-workspace/TASK-CREATIVE-LAB-VIDEO-STUDIO-20261207.md`
+- Commit gốc: `6d9cbb8` (main, 07/12/2026) · Nhánh: `feat/video-studio-20261207`
+- Phạm vi người dùng chốt ngày 07/12/2026: **bản lõi dùng được ngay**, đặt trong tab mới của Creative Lab, ưu tiên **Chrome/Edge trên máy tính**. Tính năng AI (avatar, lồng tiếng, phụ đề tự động, dịch) **làm sau**, khi đã chọn nhà cung cấp và ngân sách.
+- Chưa merge, chưa deploy, không đổi cơ sở dữ liệu máy chủ, không dùng API trả phí.
+
+## Kiến trúc
+
+| Tệp | Vai trò |
+| --- | --- |
+| `public/video-studio-loader.js` | Chỉ tải editor khi mở tab “Chỉnh sửa video”; tạm dừng phát khi sang tab khác; chờ lưu xong trước khi đăng xuất. |
+| `public/video-studio/color.js` | Engine màu WebGL2. Công thức là bản chuyển sang GPU của `public/floral-adjust.js` (Photo Studio). Có thêm gamma, curves RGB/R/G/B và 11 preset. |
+| `public/video-studio/engine.js` | Mô hình timeline, hàm `compose()` dùng chung cho xem trước và xuất, trình phát xem trước. |
+| `public/video-studio/mp4-demux.js` | Đọc track video MP4/MOV (H.264, HEVC nếu máy giải mã được) để giải mã **từng khung** bằng WebCodecs. |
+| `public/video-studio/mp4-mux.js` | Ghi MP4 (H.264 + AAC hoặc Opus), moov đặt đầu tệp. |
+| `public/video-studio/export.js` | Xuất video, trộn âm thanh offline, lưu khung PNG. |
+| `public/video-studio/store.js` | IndexedDB riêng `kim-flora-video-studio` (projects, media, presets). Không chạm vào kho dữ liệu cũ của Lab. |
+| `public/video-studio/app.js`, `video-studio.css` | Giao diện. |
+| `build-studio.mjs` | Thêm nút tab, panel rỗng, script loader, và đường dẫn `#video-studio` / `#chinh-sua-video`. |
+| `vercel.json` | CSP thêm `media-src 'self' blob:` để phát video/nhạc từ tệp trên máy. Các chỉ thị khác giữ nguyên. |
+
+Engine xuất: **WebCodecs** + demux/mux tự viết, vì npm bị chặn trong môi trường làm việc nên không dùng thư viện ngoài. Với MP4/MOV, đường xuất giải mã từng khung. Định dạng khác (WebM…) dùng seek từng khung (chính xác nhưng chậm hơn). Không dùng MediaRecorder và không đổi đuôi WebM thành MP4.
+
+## Trạng thái tính năng
+
+DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
+
+| Hạng mục | Trạng thái | Ghi chú |
+| --- | --- | --- |
+| Nhập video/ảnh/nhạc (chọn tệp, kéo thả); đọc thời lượng, độ phân giải, FPS, hình thu nhỏ | DONE | Tệp lưu dạng Blob trong IndexedDB, không dùng base64. |
+| Báo tệp không giải mã được; liên kết lại tệp mất | DONE (báo lỗi) / CHƯA KIỂM (liên kết lại) | Đã viết luồng liên kết lại nhưng chưa có kịch bản thử “mất tệp”. |
+| Timeline: tách tại playhead, cắt mép, kéo đổi thứ tự, xóa, nhân bản, thu phóng, kéo playhead | DONE | Một track video (ripple), một track chữ, một track nhạc. |
+| Tốc độ 0,25–4×, khung đóng băng | DONE | Đổi tốc độ làm đổi cao độ tiếng gốc (giống nhau khi xem trước và khi xuất). |
+| Tỷ lệ 9:16 / 4:5 / 1:1 / 16:9; lấp đầy hoặc hiện trọn; phóng to, dịch, xoay, lật; nền đen/trắng/kem/mờ | DONE | Video quay dọc có metadata xoay (kiểu iPhone) hiển thị giống nhau khi xem trước và khi xuất. |
+| Cắt khung tự do (crop rect) | CHƯA LÀM | Engine đã hỗ trợ `geo.crop`, chưa có giao diện. |
+| Hiện dần / tắt dần (từ/về đen) | DONE | Chưa có crossfade giữa hai clip. |
+| Màu: phơi sáng, tương phản, vùng sáng/tối, điểm trắng/đen, gamma, nhiệt độ, tint, vibrance, bão hòa, clarity, sharpen | DONE | Lệch so với Photo Studio tối đa 1/255; clarity tối đa 2/255. |
+| HSL 8 dải, Curves RGB/R/G/B | DONE | |
+| 11 preset (Douyin Natural White, Douyin Soft Dark, True Color, Korean Soft, Clean Product, Fine Art, Soft Pastel, Cinematic Neutral, Dark Background, Christmas, Nail Close-up), cường độ 0–100%, preset riêng, xuất/nhập .json | DONE (preset có sẵn, cường độ) / CHƯA KIỂM (lưu, xuất, nhập preset riêng) | Preset chỉ là điểm xuất phát, chưa được Kim Flora duyệt trên hàng thật. |
+| Gợi ý tự động (dùng chung `autoTone` của Photo Studio), cân trắng bằng chấm điểm | DONE | Chỉ là đề xuất, có thể hoàn tác. |
+| So sánh: giữ để xem gốc, chia đôi trước/sau | DONE | |
+| Sao chép/dán màu, áp cho mọi clip | CHƯA KIỂM | |
+| Mask vùng (da tay, hoa, nền), tracking | CHƯA LÀM | Ngoài phạm vi bản lõi đã chốt. |
+| Waveform, histogram | CHƯA LÀM | |
+| Chữ tiếng Việt: phông, cỡ, màu, nền, viền, bóng, căn, vị trí, kéo trên khung, hiệu ứng hiện dần/trượt lên, tự xuống dòng | DONE | |
+| Phụ đề SRT/VTT, che chữ gốc | CHƯA LÀM | |
+| Tiếng gốc bật/tắt, âm lượng clip; nhạc nền: vị trí, đoạn dùng, âm lượng, to/nhỏ dần | DONE | Chưa có ducking, giảm ồn. |
+| Xuất MP4 H.264 720p/1080p, 24/25/30/60 fps, 3 mức chất lượng, có tiến độ và nút hủy, kiểm phát được trước khi cho tải | DONE (1080p30, 720p30) / CHƯA KIỂM (60 fps, 24/25 fps) | Âm thanh AAC nếu trình duyệt mã hóa được, nếu không thì Opus (có thông báo). |
+| Lưu khung hiện tại thành PNG đúng độ phân giải xuất | CHƯA KIỂM | Chỉ tải xuống, chưa gửi sang Photo Studio hay Moodboard. |
+| Tự lưu nháp, trạng thái lưu, hoàn tác/làm lại (100 bước), nhiều dự án, nhân bản/xóa dự án | DONE | Tải lại trang giữ nguyên clip, chữ và màu. |
+| Hai tab cùng sửa một dự án | DONE (cơ chế) / CHƯA KIỂM (2 tab thật) | Kiểm số phiên bản trước khi ghi. Nếu tab khác đã lưu, bản này được lưu thành bản sao, không ghi đè. |
+| Chế độ Nhanh / Nâng cao, phím tắt (Space, S, Del, Ctrl+Z/Y, ←/→) | DONE | |
+| Đồng bộ đám mây, liên kết project_id với Dự án của Lab | CHƯA LÀM | Dữ liệu hiện chỉ nằm trong trình duyệt của máy đang dùng. |
+| Hàng loạt, reverse, speed ramp, keyframe, ASR/TTS/dịch, avatar AI | CHƯA LÀM | Thuộc GĐ2–GĐ3; AI cần duyệt nhà cung cấp và chi phí. |
+
+## Kiểm thử thực tế
+
+Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebGL dùng SwiftShader (phần mềm, **không có GPU**). Tệp mẫu do ffmpeg tạo (bảng màu thử, ảnh hoa có sẵn trong repo, âm sine), không dùng dữ liệu thật.
+
+- **Độ khớp màu với Photo Studio** (ảnh `floral-proofs/bouquet.webp`, so cả ảnh): tone/temp/sat, tint+vibrance, HSL và sharpen lệch tối đa 1/255; clarity tối đa 2/255; preset Douyin tối đa 3–4/255 (sau khi loại trừ lỗi Photo Studio nêu ở mục “Lỗi phát hiện” bên dưới).
+- **Đúng khung hình:** xuất clip có điểm vào 0,5 s rồi so từng khung với khung gốc giải mã bằng ffmpeg. Lệch 0 khung là khớp nhất (PSNR 33,4 dB; lệch ±1 khung chỉ 26 dB). Kết quả giống hệt chế độ seek, trong khi nhanh hơn khoảng 12 lần.
+- **Video có metadata xoay 90°:** đường giải mã và đường seek cho cùng kết quả (PSNR 43 dB).
+- **Xuất hỗn hợp** (cắt điểm vào, tốc độ 2×, hiện dần, clip 60 fps không tiếng, ảnh tĩnh, nhạc có to/nhỏ dần, chữ Việt): H.264 High 1080×1920, 30 fps, đúng 300 khung trong 10,00 s, ffmpeg giải mã không lỗi. Âm lượng đo theo từng giây khớp kịch bản.
+- **Toàn bộ thao tác qua giao diện** (đúng CSP sản xuất): nhập 4 tệp → tách → cắt mép → kéo đổi thứ tự → hoàn tác/làm lại → preset → chỉnh thanh trượt → chia đôi → thêm chữ và kéo trên khung → phát → tải lại trang (dữ liệu còn nguyên) → xuất 720p. Kết quả: 330 khung, 11,02 s, giải mã không lỗi, không có lỗi JavaScript.
+- Đã kiểm thêm: khung đóng băng (xuất 300 khung, giải mã không lỗi), gợi ý tự động, cân trắng, HSL, curves.
+
+**Chưa kiểm**, nên không tuyên bố đạt:
+- Windows/macOS với GPU thật; Edge; Safari; điện thoại.
+- Tệp thật từ iPhone (HEVC, HDR) và Android.
+- Clip dài trên 1 phút; giới hạn bộ nhớ.
+- 60 fps khi xuất.
+- AAC: Chrome trên Linux không có bộ mã hóa AAC nên bản thử dùng Opus.
+- `npm run build` đầy đủ: môi trường làm việc không cài được gói npm và không tải được model MediaPipe. Đã kiểm riêng rằng hai chỗ chèn của build khớp đúng 1 lần trong `index.txt` và cú pháp hợp lệ.
+
+## Giới hạn đã biết
+
+- Xem trước dùng phần tử `<video>`, còn khi xuất thì giải mã từng khung, nên lúc xem trước có thể khựng nhẹ khi chuyển clip. Tệp xuất không bị ảnh hưởng.
+- Dữ liệu chỉ nằm trong trình duyệt của máy đang dùng. Xóa dữ liệu trình duyệt sẽ mất dự án video. Tệp gốc trên máy không bị sửa.
+- MP4/MOV trên 1,5 GB, hoặc codec mà máy không giải mã được bằng WebCodecs, sẽ chuyển sang chế độ seek (chậm hơn).
+- Opus trong MP4 phát tốt trên Chrome, Android và VLC; một số ứng dụng cũ có thể không đọc được tiếng.
+
+## Lỗi phát hiện ngoài phạm vi (chưa sửa)
+
+- `public/floral-adjust.js` dòng có `(1-sat)**1.4`: khi Vibrance > 0, điểm ảnh rất rực (cam/đỏ đậm) có thể cho `sat > 1`, lũy thừa số âm trả về NaN và điểm ảnh bị **ghi thành đen**. Ảnh thử hoa cam bị ảnh hưởng 0,7–1,8% điểm ảnh khi áp preset Douyin. Sửa tối thiểu: `Math.max(0,1-sat)**1.4`. Chưa sửa vì nằm ngoài nhiệm vụ video; cần chủ dự án duyệt. Engine video đã chặn trường hợp này.
+
+## Migration và rollback
+
+- Không có migration. Video Studio dùng IndexedDB mới `kim-flora-video-studio`, không đọc hay ghi kho cũ.
+- Rollback: revert PR. Dữ liệu video đã lưu vẫn nằm trong IndexedDB riêng, không ảnh hưởng các tab khác.

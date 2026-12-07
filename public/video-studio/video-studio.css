@@ -203,3 +203,7 @@
 .vs-chips{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .vs-chip{border:1px solid var(--line);background:#FFF7E6;border-radius:999px;padding:2px 8px;font:11px ui-monospace,monospace;cursor:pointer}
 .vs-item.overlay{background:#7C5CBF}
+.vs-sticker-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0}
+.vs-sticker-grid button{border:1px solid var(--line);border-radius:8px;background:#3a4a42;padding:4px;cursor:pointer;display:grid;justify-items:center;gap:2px;color:#fff;font-size:10.5px}
+.vs-sticker-grid img{width:40px;height:40px}
+#vsCanvas.drawing{cursor:crosshair;outline:3px solid #F59E0B}

@@ -3,6 +3,7 @@
 import { Mp4Muxer } from './mp4-mux.js';
 import { demuxVideo, DecodeReader } from './mp4-demux.js';
 import { Assets, overlayMedia } from './overlays.js';
+import { fontFaces } from './text-fx.js';
 import { Compositor, segments, activeSegments, duration, outputSize, sourceTime, audioGainAt } from './engine.js';
 
 const bitrates = { high:1, medium:.65, light:.4 };
@@ -115,6 +116,8 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   const abortCheck=()=>{ if(signal?.aborted) throw new DOMException('Đã hủy xuất video.','AbortError'); };
   for(const c of project.clips){ const m=getMedia(c.mediaId); if(!m?.url) throw Error(`Clip "${m?.name||c.mediaId}" thiếu tệp gốc. Hãy liên kết lại trước khi xuất.`); }
 
+  // Make sure web fonts used by text are ready, so exported frames match the preview.
+  try{ await Promise.race([Promise.all(['Inter','Playfair Display',...fontFaces].map(f=>document.fonts.load(`700 40px "${f}"`))),new Promise(r=>setTimeout(r,4000))]); }catch{}
   onProgress(0,'Đang trộn âm thanh…');
   const mixed=await mixAudio(project,getMedia,total); abortCheck();
   const acodec=mixed?await pickAudioCodec():null;

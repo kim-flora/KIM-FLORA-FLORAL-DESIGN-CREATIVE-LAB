@@ -5,7 +5,7 @@ import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, font
 import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys } from './color.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
-import { Assets, newWheel, newSticker, stickerAnims, overlayMedia } from './overlays.js';
+import { Assets, newWheel, newSticker, newDoodle, newOutro, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinCanvas, overlayMedia } from './overlays.js';
 
 const $=(sel,el=document)=>el.querySelector(sel), $$=(sel,el=document)=>[...el.querySelectorAll(sel)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -37,8 +37,9 @@ class VideoStudio {
     try{ this.compositor=new Compositor(); }
     catch(e){ this.fatal(e.message); return; }
     this.player=new Player({canvas:this.canvas, compositor:this.compositor, getProject:()=>this.project, getMedia:id=>this.media.get(id),
-      onTime:t=>this.onTime(t), onState:p=>{ $('#vsPlay',this.root).textContent=p?'❚❚':'▶'; $('#vsPlay',this.root).setAttribute('aria-label',p?'Tạm dừng':'Phát'); if(!p&&this.tab==='overlay') this.renderInspector(); }});
+      onTime:t=>this.onTime(t), onState:p=>{ if(p&&this.drawing){ this.drawing=false; this.canvas.classList.remove('drawing'); } $('#vsPlay',this.root).textContent=p?'❚❚':'▶'; $('#vsPlay',this.root).setAttribute('aria-label',p?'Tạm dừng':'Phát'); if(!p&&this.tab==='overlay') this.renderInspector(); }});
     this.bind();
+    document.fonts?.addEventListener?.('loadingdone',()=>{ if(!this.player.playing) this.player.draw(); });
     this.customPresets=await Store.listPresets().catch(()=>[]);
     this.compositor.presets=this.presets;
     this.compositor.assets=new Assets(id=>this.media.get(id),()=>{ if(!this.player.playing) this.player.draw(); });
@@ -286,11 +287,15 @@ class VideoStudio {
       ${card(3,'Chữ điện ảnh','Theo video OpenFilm','Tiêu đề 2 tầng, chữ bay từng từ có vệt sáng, chữ trượt nhòe có gạch chân. Dòng đầu của “Tiêu đề 2 tầng” là dòng chữ nhỏ.',
         `<button type="button" class="vs-btn" data-template="cine-title">+ Tiêu đề 2 tầng</button><button type="button" class="vs-btn" data-template="cine-fly">+ Chữ bay ánh sáng</button><button type="button" class="vs-btn" data-template="cine-slide">+ Trượt nhòe</button><button type="button" class="vs-btn" data-act="stylePastel" ${has?'':'disabled'}>Áp màu pastel</button>`)}
       ${card(4,'Vòng icon xoay','Theo video CapCut “旋转图标”','Icon xếp vòng tròn, trồi lên nửa trên, xoay giật theo nhịp tay chạm. Bạn tự chọn icon (PNG nền trong suốt đẹp nhất).',
-        `<button type="button" class="vs-btn primary" data-act="addWheel">Chọn icon & tạo vòng</button>`)}`;
+        `<button type="button" class="vs-btn primary" data-act="addWheel">Chọn icon & tạo vòng</button>`)}
+      ${card(5,'Mở đầu & kết thúc','Theo video “片头+片尾”','Mở đầu: chữ to, video chỉ hiện trong nét chữ, chữ khép lại rồi màn tách đôi. Kết thúc: video thu vào khung tròn viền trắng + chữ kêu gọi theo dõi.',
+        `<button type="button" class="vs-btn primary" data-act="addIntro" ${has?'':'disabled'}>+ Chữ lồng video (đầu video)</button><button type="button" class="vs-btn" data-act="addOutro" ${has?'':'disabled'}>+ Khung tròn kết thúc</button>`)}
+      ${card(6,'Doodle vlog','Theo video “涂鸦开场”','Tự vẽ viền trắng theo cây, nhà, bình hoa – nét hiện dần đúng thứ tự bạn vẽ. Chữ viết tay, sticker hoa và hình chạy ngang.',
+        `<button type="button" class="vs-btn primary" data-act="addDoodle">✎ Vẽ viền tay</button><button type="button" class="vs-btn" data-template="handwrite">+ Chữ viết tay</button><button type="button" class="vs-btn" data-act="addRunner">+ Sticker chạy ngang</button><button type="button" class="vs-btn" data-act="addFlowers">+ Rải sticker hoa</button>`)}`;
   }
   panelOverlay(){
     const p=this.project, o=this.sel?.type==='overlay'?this.find():null;
-    const list=p.overlays.map(x=>`<li><button type="button" data-select-overlay="${x.id}" aria-pressed="${x.id===o?.id}">${x.kind==='wheel'?'◎ Vòng icon xoay · '+x.icons.length+' icon':'▣ '+esc(this.media.get(x.mediaId)?.name||'Ảnh')} <small>${fmt(x.start)}–${fmt(x.end)}</small></button></li>`).join('');
+    const list=p.overlays.map(x=>`<li><button type="button" data-select-overlay="${x.id}" aria-pressed="${x.id===o?.id}">${x.kind==='wheel'?'◎ Vòng icon xoay · '+x.icons.length+' icon':x.kind==='doodle'?'✎ Vẽ tay · '+x.strokes.length+' nét':x.kind==='outro'?'◯ Khung tròn kết thúc':'▣ '+esc(x.builtin?builtinStickers[x.builtin]:this.media.get(x.mediaId)?.name||'Ảnh')} <small>${fmt(x.start)}–${fmt(x.end)}</small></button></li>`).join('');
     const times=`<div class="vs-row2"><label>Bắt đầu (giây)<input type="number" data-ov="start" step="0.1" min="0" value="${o?.start.toFixed(2)}"></label><label>Kết thúc (giây)<input type="number" data-ov="end" step="0.1" min="0" value="${o?.end.toFixed(2)}"></label></div>`;
     let editor='';
     if(o?.kind==='wheel'){
@@ -315,9 +320,28 @@ class VideoStudio {
         ${times}
         <p class="vs-note">Chưa làm: tay che lên icon như video gốc (cần tách tay khỏi nền – sẽ có ở đợt tách nền).</p>
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
+    } else if(o?.kind==='doodle'){
+      editor=`<h4 class="vs-h4">Vẽ tay (${o.strokes.length} nét)</h4>
+        <button type="button" class="vs-btn ${this.drawing?'on-key':'primary'} big" data-act="toggleDraw">${this.drawing?'✓ Xong – tắt bút':'✎ Bật bút để vẽ trên khung xem trước'}</button>
+        <p class="vs-note">Dừng ở khung muốn vẽ, rồi tô theo viền cây, nhà, bình hoa… hoặc viết chữ bằng tay. Khi phát, nét hiện ra đúng thứ tự bạn vẽ.</p>
+        <div class="vs-row2"><label>Màu bút<input type="color" data-ov="color" value="${o.color}"></label><label>Thời gian vẽ ra<select data-ov="drawDur">${[.8,1.2,1.5,2,3,4].map(v=>`<option value="${v}" ${o.drawDur===v?'selected':''}>${v} giây</option>`).join('')}</select></label></div>
+        ${this.slider('width','Độ dày nét',Math.round(o.width*1000)/10,.3,3,.1,'%','data-ovslider')}
+        <label class="vs-check"><input type="checkbox" data-ov="wobble" ${o.wobble?'checked':''}> Rung nét như vẽ tay</label>
+        <label class="vs-check"><input type="checkbox" data-ov="glow" ${o.glow?'checked':''}> Phát sáng nhẹ</label>
+        <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="undoStroke" ${o.strokes.length?'':'disabled'}>↶ Bỏ nét cuối</button><button type="button" class="vs-btn danger" data-act="clearStrokes" ${o.strokes.length?'':'disabled'}>Xóa hết nét</button></div>
+        ${times}
+        <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
+    } else if(o?.kind==='outro'){
+      editor=`<h4 class="vs-h4">Khung tròn kết thúc</h4>
+        ${this.slider('radius','Cỡ khung tròn',Math.round(o.radius*100),10,48,1,'%','data-ovslider')}
+        ${this.slider('cy','Vị trí dọc',Math.round(o.cy*100),20,70,1,'%','data-ovslider')}
+        <div class="vs-row2"><label>Màu viền<input type="color" data-ov="ring" value="${o.ring}"></label><label>Màu nền<input type="color" data-ov="bg" value="${o.bg}"></label></div>
+        ${times}<p class="vs-note">Thêm chữ “Kêu gọi theo dõi” ở tab Chữ để hiện dưới khung tròn.</p>
+        <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     } else if(o){
-      const m=this.media.get(o.mediaId);
-      editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${m?.thumb?`background-image:url('${m.thumb}')`:''}"></div><button type="button" class="vs-btn sm" data-act="replaceSticker">Thay ảnh</button></div>
+      const m=this.media.get(o.mediaId), thumb=o.builtin?builtinCanvas(o.builtin).toDataURL():m?.thumb;
+      editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${thumb?`background-image:url('${thumb}')`:''}"></div>${o.builtin?`<span>${builtinStickers[o.builtin]}</span>`:'<button type="button" class="vs-btn sm" data-act="replaceSticker">Thay ảnh</button>'}</div>
+        <label class="vs-field">Di chuyển<select data-ov="move">${Object.entries(stickerMoves).map(([k,l])=>`<option value="${k}" ${(o.move?.kind||'none')===k?'selected':''}>${l}</option>`).join('')}</select></label>
         ${this.slider('w','Kích thước',Math.round(o.w*100),5,100,1,'%','data-ovslider')}
         ${this.slider('x','Ngang',Math.round(o.x*100),0,100,1,'%','data-ovslider')}
         ${this.slider('y','Dọc',Math.round(o.y*100),0,100,1,'%','data-ovslider')}
@@ -328,7 +352,9 @@ class VideoStudio {
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     }
     return `<h3 class="vs-h">Lớp chồng</h3>
-      <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="addWheel">◎ + Vòng icon xoay</button><button type="button" class="vs-btn" data-act="addSticker">▣ + Ảnh / logo / sticker</button></div>
+      <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="addWheel">◎ + Vòng icon xoay</button><button type="button" class="vs-btn" data-act="addSticker">▣ + Ảnh / logo</button>
+        <button type="button" class="vs-btn" data-act="addDoodle">✎ + Vẽ tay</button><button type="button" class="vs-btn" data-act="addOutro">◯ + Khung kết thúc</button></div>
+      <div class="vs-sticker-grid">${Object.entries(builtinStickers).map(([k,l])=>`<button type="button" data-builtin="${k}" title="Thêm sticker ${l}"><img alt="" src="${builtinCanvas(k).toDataURL()}"><span>${l}</span></button>`).join('')}</div>
       ${p.overlays.length?`<ul class="vs-list">${list}</ul>`:'<p class="vs-note">Chưa có lớp nào. Lớp nằm trên video, dưới chữ.</p>'}${editor}`;
   }
   // Open a hidden picker and resolve with the chosen image files.
@@ -540,7 +566,7 @@ class VideoStudio {
         <i class="h l" data-trim="l"></i><span>${esc(m.name||'')} ${badges}</span><small>${(s.end-s.start).toFixed(1)}s</small>${keys}<i class="h r" data-trim="r"></i></div>${tr}`;
     }).join('')||'<div class="vs-track-empty">Kéo thả video/ảnh vào đây</div>';
     $('#vsTrackO',this.root).innerHTML=p.overlays.map(o=>{ const beats=o.kind==='wheel'?(o.beats||[]).map(b=>`<b class="vs-key" style="left:${b*pps}px" title="Nhịp xoay">♦</b>`).join(''):'';
-      return `<div class="vs-item overlay ${this.sel?.id===o.id?'on':''}" data-overlay-id="${o.id}" style="left:${o.start*pps}px;width:${Math.max(6,(o.end-o.start)*pps)}px"><i class="h l" data-trim="l"></i><span>${o.kind==='wheel'?'◎ Vòng icon ('+o.icons.length+')':'▣ '+esc(this.media.get(o.mediaId)?.name||'Ảnh')}</span>${beats}<i class="h r" data-trim="r"></i></div>`; }).join('');
+      return `<div class="vs-item overlay ${this.sel?.id===o.id?'on':''}" data-overlay-id="${o.id}" style="left:${o.start*pps}px;width:${Math.max(6,(o.end-o.start)*pps)}px"><i class="h l" data-trim="l"></i><span>${o.kind==='wheel'?'◎ Vòng icon ('+o.icons.length+')':o.kind==='doodle'?'✎ Vẽ tay':o.kind==='outro'?'◯ Kết thúc':'▣ '+esc(o.builtin?builtinStickers[o.builtin]:this.media.get(o.mediaId)?.name||'Ảnh')}</span>${beats}<i class="h r" data-trim="r"></i></div>`; }).join('');
     $('#vsTrackT',this.root).innerHTML=p.texts.map(t=>`<div class="vs-item text ${this.sel?.id===t.id?'on':''}" data-text-id="${t.id}" style="left:${t.start*pps}px;width:${Math.max(6,(t.end-t.start)*pps)}px"><i class="h l" data-trim="l"></i><span>T ${esc(t.text.slice(0,30))}</span><i class="h r" data-trim="r"></i></div>`).join('');
     $('#vsTrackA',this.root).innerHTML=p.audio.map(a=>`<div class="vs-item audio ${this.sel?.id===a.id?'on':''}" data-audio-id="${a.id}" style="left:${a.start*pps}px;width:${Math.max(6,(a.out-a.in)*pps)}px"><i class="h l" data-trim="l"></i><span>♪ ${esc(this.media.get(a.mediaId)?.name||'')}</span><i class="h r" data-trim="r"></i></div>`).join('');
     $('#vsTotal',this.root).textContent=fmt(total);
@@ -649,6 +675,8 @@ class VideoStudio {
       if(b.dataset.curveCh){ this.curveCh=b.dataset.curveCh; return this.renderInspector(); }
       if(b.dataset.geoFit){ return this.editClip(c=>c.geo.fit=b.dataset.geoFit); }
       if(b.dataset.template){ return this.addTextTemplate(b.dataset.template); }
+      if(b.dataset.builtin){ const o=newSticker(this.player.t,null,b.dataset.builtin); o.x=.5; o.y=.5; o.w=.2; const total=duration(this.project); if(total>o.start+.5) o.end=Math.min(total,o.end);
+        this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play(); return; }
       if(b.dataset.selectOverlay){ this.sel={type:'overlay',id:b.dataset.selectOverlay}; const o=this.find(); this.player.pause(); this.player.seek(o.start+.01); return this.renderAll(); }
       if(b.dataset.beat!==undefined){ const o=this.find(); if(o) this.change(()=>o.beats.splice(+b.dataset.beat,1)); return; }
       if(b.dataset.removeIcon!==undefined){ const o=this.find(); if(o) this.change(()=>o.icons.splice(+b.dataset.removeIcon,1)); return; }
@@ -674,7 +702,8 @@ class VideoStudio {
     if(ov&&(t.dataset.ov||t.closest('[data-ovslider]'))){
       const f=t.dataset.ov||k;
       if(f==='start') ov.start=Math.max(0,Math.min(v,ov.end-.2)); else if(f==='end') ov.end=Math.max(ov.start+.2,v);
-      else if(f==='dir') ov.dir=+v; else if(['half','anim'].includes(f)) ov[f]=v; else if(['pop','blur'].includes(f)) ov[f]=v;
+      else if(f==='dir') ov.dir=+v; else if(['half','anim','color','ring','bg'].includes(f)) ov[f]=v; else if(['pop','blur','wobble','glow'].includes(f)) ov[f]=v;
+      else if(f==='drawDur') ov.drawDur=+v; else if(f==='move') applyMove(ov,v); else if(f==='width') ov.width=v/1000*10;
       else if(f==='angle') ov.angle=v; else ov[f]=v/100;
       return;
     }
@@ -742,6 +771,18 @@ class VideoStudio {
       case 'flipV': return this.editClip(c=>c.geo.flipV=!c.geo.flipV);
       case 'resetGeo': return this.editClip(c=>{ c.geo={fit:'fill',scale:1,x:0,y:0,rotate:0,angle:0,flipH:false,flipV:false,crop:c.geo.crop||null}; c.keys=[]; });
       case 'addWheel': return this.addWheel();
+      case 'addDoodle': { const o=newDoodle(this.player.t); const total=duration(p); if(total>o.start+1) o.end=Math.min(total,o.start+4); this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.tab='overlay'; this.drawing=true; this.canvas.classList.add('drawing'); this.player.pause(); this.renderAll(); return this.toast('Bút đã bật: tô theo viền cây, nhà, bình hoa trên khung xem trước. Bấm “Xong” khi vẽ xong.'); }
+      case 'toggleDraw': this.drawing=!this.drawing; this.canvas.classList.toggle('drawing',this.drawing); if(this.drawing) this.player.pause(); return this.renderInspector();
+      case 'undoStroke': { const o=this.find(); if(o?.strokes?.length) this.change(()=>o.strokes.pop()); return; }
+      case 'clearStrokes': { const o=this.find(); if(o) this.change(()=>o.strokes=[]); return; }
+      case 'addOutro': { const total=duration(p); if(!total) return; const o=newOutro(Math.max(0,total-3),total); this.change(q=>q.overlays.push(o)); const t=newText(Math.max(0,total-2.2),'cta'); t.end=total; this.change(q=>q.texts.push(t));
+        this.sel={type:'overlay',id:o.id}; this.tab='overlay'; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play(); return this.toast('Đã thêm khung tròn ở 3 giây cuối và chữ kêu gọi theo dõi (sửa chữ ở tab Chữ).'); }
+      case 'addIntro': { const t=newText(0,'knockout'); const total=duration(p); if(total&&t.end>total) t.end=total; this.change(q=>q.texts.push(t)); this.sel={type:'text',id:t.id}; this.tab='text'; this.renderAll(); this.player.pause(); this.player.seek(0); this.player.play(); $('#vsTextInput',this.root)?.select(); return; }
+      case 'addRunner': { const o=newSticker(this.player.t,null,'flower'); o.w=.2; o.y=.8; o.end=o.start+4; applyMove(o,'rtl'); o.anim='none'; this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.tab='overlay'; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play();
+        return this.toast('Sticker chạy ngang đã thêm. Muốn dùng ảnh nhân vật của bạn (ví dụ xe đạp): thêm ảnh ở tab Lớp rồi chọn Di chuyển.'); }
+      case 'addFlowers': { const t0=this.player.t, picks=['flower','tulip','leaf','flower','heart','star'], pos=[[.18,.72],[.82,.7],[.12,.4],[.88,.36],[.3,.2],[.72,.18]];
+        const list=picks.map((k,i)=>{ const o=newSticker(t0+i*.15,null,k); o.x=pos[i][0]; o.y=pos[i][1]; o.w=.13; o.angle=(i%2?12:-10); o.anim=i%3===2?'float':'pop'; o.end=t0+4; return o; });
+        this.change(q=>q.overlays.push(...list)); this.tab='overlay'; this.renderAll(); this.player.pause(); this.player.seek(t0); this.player.play(); return; }
       case 'addSticker': return this.addSticker();
       case 'addIcons': { const o=this.find(); const f=await this.pickImages(true); const a=await this.importFiles(f,{asset:true}); if(a?.length) this.change(()=>o.icons.push(...a.map(m=>m.id))); return; }
       case 'replaceSticker': { const o=this.find(); const f=await this.pickImages(false); const a=await this.importFiles(f,{asset:true}); if(a?.[0]) this.change(()=>o.mediaId=a[0].id); return; }
@@ -802,6 +843,13 @@ class VideoStudio {
     const w=el.videoWidth||el.naturalWidth, h=el.videoHeight||el.naturalHeight; if(!w) return null;
     const k=Math.min(1,max/Math.max(w,h)), cv=document.createElement('canvas'); cv.width=Math.round(w*k); cv.height=Math.round(h*k);
     const ctx=cv.getContext('2d',{willReadFrequently:true}); ctx.drawImage(el,0,0,cv.width,cv.height); return {cv,ctx,seg};
+  }
+  // While drawing, show every stroke fully (not the timed reveal).
+  drawPreviewStrokes(o){
+    this.player.draw(); const c=this.player.ctx, W=this.canvas.width, H=this.canvas.height;
+    c.save(); c.lineCap=c.lineJoin='round'; c.strokeStyle=o.color; c.globalAlpha=.95;
+    for(const s of o.strokes){ c.lineWidth=(s.w||o.width)*W; c.strokeStyle=s.color||o.color; c.beginPath(); s.pts.forEach(([x,y],i)=>i?c.lineTo(x*W,y*H):c.moveTo(x*W,y*H)); c.stroke(); }
+    c.restore();
   }
   setGeo(c,k,v){
     if(!c.keys?.length){ c.geo[k]=v; return; }
@@ -969,6 +1017,15 @@ class VideoStudio {
       const rect=this.canvas.getBoundingClientRect(), sx=this.canvas.width/rect.width, sy=this.canvas.height/rect.height;
       const px=(e.clientX-rect.left)*sx, py=(e.clientY-rect.top)*sy;
       if(this.picking){ this.pickWhite(px,py); return; }
+      const dz=this.sel?.type==='overlay'?this.find():null;
+      if(this.drawing&&dz?.kind==='doodle'){
+        e.preventDefault(); this.player.pause(); this.begin();
+        const stroke={pts:[],w:dz.width,color:dz.color}; dz.strokes.push(stroke);
+        const add=ev=>{ const x=clamp((ev.clientX-rect.left)/rect.width,0,1), y=clamp((ev.clientY-rect.top)/rect.height,0,1), l=stroke.pts[stroke.pts.length-1];
+          if(!l||Math.hypot(x-l[0],(y-l[1])*rect.height/rect.width)>.004) stroke.pts.push([+x.toFixed(4),+y.toFixed(4)]); this.drawPreviewStrokes(dz); };
+        const up=()=>{ removeEventListener('pointermove',add); removeEventListener('pointerup',up); if(stroke.pts.length<2&&!stroke.pts.length) dz.strokes.pop(); this.commit(false); this.renderInspector(); };
+        add(e); addEventListener('pointermove',add); addEventListener('pointerup',up); return;
+      }
       const t=['text','overlay'].includes(this.sel?.type)?this.find():null; if(!t) return;
       e.preventDefault(); this.begin(); const kx=t.kind==='wheel'?'cx':'x', ky=t.kind==='wheel'?'cy':'y';
       const mv=ev=>{ t[kx]=clamp((ev.clientX-rect.left)/rect.width,0,1); t[ky]=clamp((ev.clientY-rect.top)/rect.height,0,1); this.player.draw(); };

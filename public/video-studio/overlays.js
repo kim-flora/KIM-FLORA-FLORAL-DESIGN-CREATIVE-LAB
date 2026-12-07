@@ -10,8 +10,21 @@ export function newWheel(t0, icons=[]){
   return { id:uid('o'), kind:'wheel', start:t0, end:t0+4, icons, cx:.5, cy:.62, radius:.3, size:.14,
     half:'top', beats:[], dir:1, opacity:.95, pop:true, blur:true };
 }
-export function newSticker(t0, mediaId){
-  return { id:uid('o'), kind:'image', start:t0, end:t0+3, mediaId, x:.82, y:.12, w:.22, angle:0, opacity:1, anim:'pop' };
+export function newSticker(t0, mediaId, builtin){
+  return { id:uid('o'), kind:'image', start:t0, end:t0+3, mediaId:mediaId||null, builtin:builtin||null, x:.82, y:.12, w:.22, angle:0, opacity:1, anim:'pop', move:null };
+}
+export function newDoodle(t0){
+  return { id:uid('o'), kind:'doodle', start:t0, end:t0+4, strokes:[], color:'#ffffff', width:.008, drawDur:1.5, wobble:true, glow:true };
+}
+export function newOutro(t0,end){
+  return { id:uid('o'), kind:'outro', start:t0, end, cy:.38, radius:.3, ring:'#ffffff', bg:'#000000', inDur:.8 };
+}
+// Motion presets for stickers: from (x,y) to the end point over the clip.
+export const stickerMoves = { none:'Không di chuyển', 'ltr':'Trái → phải', 'rtl':'Phải → trái', 'up':'Dưới → lên', 'down':'Trên → xuống' };
+export function applyMove(o,kind){
+  if(kind==='none'){ o.move=null; return; }
+  const y=o.y, x=o.x, m={ltr:[-.15,y,1.15,y],rtl:[1.15,y,-.15,y],up:[x,1.1,x,-.1],down:[x,-.1,x,1.1]}[kind];
+  o.move={kind,x0:m[0],y0:m[1],x1:m[2],y1:m[3]};
 }
 export const stickerAnims = { none:'Đứng yên', pop:'Bật ra', fade:'Hiện dần', float:'Bồng bềnh' };
 
@@ -31,7 +44,42 @@ export class Assets {
   forget(id){ const e=this.map.get(id); e?.img?.close?.(); this.map.delete(id); }
   clear(){ for(const e of this.map.values()) e.img?.close?.(); this.map.clear(); }
 }
-export const overlayMedia = overlays => (overlays||[]).flatMap(o=>o.kind==='wheel'?o.icons:[o.mediaId]).filter(Boolean);
+export const overlayMedia = overlays => (overlays||[]).flatMap(o=>o.kind==='wheel'?o.icons:o.kind==='image'?[o.mediaId]:[]).filter(Boolean);
+
+// ---- built-in hand-drawn stickers (original vector drawings, no third-party art) ----
+export const builtinStickers = { flower:'Hoa 5 cánh', tulip:'Tulip', leaf:'Lá', heart:'Tim', star:'Sao lấp lánh', cloud:'Mây', sun:'Mặt trời', plane:'Máy bay giấy' };
+const stickerCache=new Map();
+export function builtinCanvas(name){
+  if(stickerCache.has(name)) return stickerCache.get(name);
+  const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
+  g.lineJoin=g.lineCap='round'; g.translate(128,128);
+  const ink=(fill,stroke='#ffffff',w=10)=>{ g.fillStyle=fill; g.fill(); g.lineWidth=w; g.strokeStyle=stroke; g.stroke(); };
+  const P=(f)=>{ g.beginPath(); f(); };
+  switch(name){
+    case 'flower':
+      for(let i=0;i<5;i++){ g.save(); g.rotate(i*Math.PI*2/5); P(()=>g.ellipse(0,-58,34,52,0,0,7)); ink('#F7A1B5'); g.restore(); }
+      P(()=>g.arc(0,0,30,0,7)); ink('#FFD166'); break;
+    case 'tulip':
+      P(()=>{ g.moveTo(0,10); g.quadraticCurveTo(-8,70,0,118); }); g.lineWidth=12; g.strokeStyle='#4E9A5B'; g.stroke();
+      P(()=>{ g.moveTo(-58,-70); g.quadraticCurveTo(-70,20,0,24); g.quadraticCurveTo(70,20,58,-70); g.lineTo(30,-30); g.lineTo(0,-82); g.lineTo(-30,-30); g.closePath(); }); ink('#F26B8A'); break;
+    case 'leaf':
+      P(()=>{ g.moveTo(-80,80); g.quadraticCurveTo(-90,-60,80,-90); g.quadraticCurveTo(60,60,-80,80); }); ink('#7BC47F');
+      P(()=>{ g.moveTo(-70,70); g.quadraticCurveTo(0,-10,64,-76); }); g.lineWidth=6; g.strokeStyle='#ffffff'; g.stroke(); break;
+    case 'heart':
+      P(()=>{ g.moveTo(0,80); g.bezierCurveTo(-120,0,-70,-100,0,-40); g.bezierCurveTo(70,-100,120,0,0,80); }); ink('#FF5C7A'); break;
+    case 'star':
+      P(()=>{ for(let i=0;i<8;i++){ const r=i%2?28:100, a=i*Math.PI/4-Math.PI/2; g.lineTo(r*Math.cos(a),r*Math.sin(a)); } g.closePath(); }); ink('#FFE27A'); break;
+    case 'cloud':
+      P(()=>{ g.arc(-50,10,42,Math.PI*.5,Math.PI*1.5); g.arc(-10,-30,50,Math.PI,0); g.arc(52,0,44,Math.PI*1.3,Math.PI*.5); g.closePath(); }); ink('#FFFFFF','#9CC9F0'); break;
+    case 'sun':
+      for(let i=0;i<10;i++){ g.save(); g.rotate(i*Math.PI/5); P(()=>{ g.moveTo(0,-72); g.lineTo(0,-108); }); g.lineWidth=12; g.strokeStyle='#FFB347'; g.stroke(); g.restore(); }
+      P(()=>g.arc(0,0,58,0,7)); ink('#FFD166'); break;
+    case 'plane':
+      P(()=>{ g.moveTo(-100,10); g.lineTo(100,-70); g.lineTo(-20,40); g.closePath(); }); ink('#D9ECFF','#ffffff');
+      P(()=>{ g.moveTo(-20,40); g.lineTo(100,-70); g.lineTo(20,80); g.closePath(); }); ink('#B5D8F7','#ffffff'); break;
+  }
+  stickerCache.set(name,c); return c;
+}
 
 // Rotation of the wheel at local time: each beat snaps one step with a little bounce.
 export function wheelRotation(o,local){
@@ -63,19 +111,63 @@ function drawWheel(ctx,W,H,o,t,assets){
   }
 }
 function drawSticker(ctx,W,H,o,t,assets){
-  const img=assets?.get(o.mediaId); if(!img) return;
+  const img=o.builtin?builtinCanvas(o.builtin):assets?.get(o.mediaId); if(!img) return;
   const local=t-o.start, out=clamp01((o.end-t)/.3);
   let s=1,a=1,dy=0;
   if(o.anim==='pop'){ s=Math.max(0,easeBack(clamp01(local/.4))); a=clamp01(local/.15); }
   if(o.anim==='fade') a=easeOut(clamp01(local/.5));
   if(o.anim==='float'){ a=easeOut(clamp01(local/.5)); dy=Math.sin(local*2.2)*H*.008; }
   const w=o.w*W, h=w*img.height/img.width;
-  ctx.save(); ctx.globalAlpha=a*out*(o.opacity??1); ctx.translate(o.x*W,o.y*H+dy); ctx.rotate((o.angle||0)*Math.PI/180); ctx.scale(s,s);
+  let px=o.x, py=o.y;
+  if(o.move){ const u=clamp01(local/Math.max(.1,o.end-o.start)), e=u*u*(3-2*u); px=o.move.x0+(o.move.x1-o.move.x0)*e; py=o.move.y0+(o.move.y1-o.move.y0)*e; dy+=Math.sin(local*12)*H*.004; }
+  ctx.save(); ctx.globalAlpha=a*out*(o.opacity??1); ctx.translate(px*W,py*H+dy); ctx.rotate((o.angle||0)*Math.PI/180); ctx.scale(s,s);
   ctx.drawImage(img,-w/2,-h/2,w,h); ctx.restore();
 }
+// ---- hand-drawn doodle strokes, revealed in the order and direction they were drawn ----
+function noise(i,seed){ const x=Math.sin(i*12.9898+seed*78.233)*43758.5453; return x-Math.floor(x)-.5; }
+function drawDoodle(ctx,W,H,o,t){
+  const local=t-o.start, strokes=o.strokes||[]; if(!strokes.length) return;
+  const lens=strokes.map(s=>{ let L=0; for(let i=1;i<s.pts.length;i++) L+=Math.hypot((s.pts[i][0]-s.pts[i-1][0])*W,(s.pts[i][1]-s.pts[i-1][1])*H); return L; });
+  const total=lens.reduce((a,b)=>a+b,0), k=1-(1-clamp01(local/Math.max(.1,o.drawDur||1.5)))**2;
+  let budget=total*k; const out=clamp01((o.end-t)/.3), seed=o.wobble?Math.floor(t*8):0, jit=o.wobble?Math.max(1,W*.0018):0;
+  ctx.save(); ctx.globalAlpha=out; ctx.lineCap=ctx.lineJoin='round';
+  if(o.glow){ ctx.shadowColor='rgba(255,255,255,.55)'; ctx.shadowBlur=W*.006; }
+  strokes.forEach((s,si)=>{
+    if(budget<=0) return;
+    const w=(s.w||o.width||.008)*W; ctx.lineWidth=w; ctx.strokeStyle=s.color||o.color||'#fff';
+    ctx.beginPath(); let left=budget, prev=null;
+    for(let i=0;i<s.pts.length;i++){
+      let x=s.pts[i][0]*W+noise(i+si*97,seed)*jit, y=s.pts[i][1]*H+noise(i+si*97+31,seed)*jit;
+      if(prev){ const d=Math.hypot(x-prev[0],y-prev[1]); if(d>left){ const f=left/d; x=prev[0]+(x-prev[0])*f; y=prev[1]+(y-prev[1])*f; ctx.lineTo(x,y); left=0; break; } left-=d; ctx.lineTo(x,y); }
+      else ctx.moveTo(x,y);
+      prev=[x,y];
+    }
+    if(s.pts.length===1){ ctx.lineTo(prev[0]+.1,prev[1]); }
+    ctx.stroke(); budget-=lens[si];
+  });
+  ctx.restore();
+}
+// ---- ending card: the frame shrinks into a ringed circle ----
+let snapC=null;
+function snapCanvas(W,H){ snapC??=document.createElement('canvas'); if(snapC.width!==W||snapC.height!==H){ snapC.width=W; snapC.height=H; } else snapC.getContext('2d').clearRect(0,0,W,H); return snapC; }
+function drawOutro(ctx,W,H,o,t){
+  const local=t-o.start, p=easeOut(clamp01(local/Math.max(.1,o.inDur||.8)));
+  const snap=snapCanvas(W,H); snap.getContext('2d').drawImage(ctx.canvas,0,0);
+  const R=o.radius*W, cx=W/2, cy=o.cy*H, big=Math.hypot(W,H)/2+2, r=big+(R-big)*p;
+  const s=1-.45*p; // the frame shrinks to 55% while the circle closes in
+  ctx.save(); ctx.fillStyle=o.bg||'#000'; ctx.fillRect(0,0,W,H);
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.save(); ctx.clip();
+  const sw=W*s, sh=H*s; ctx.drawImage(snap,cx-sw/2,cy-sh/2,sw,sh); ctx.restore();
+  if(p>.02){ ctx.lineWidth=Math.max(2,W*.012); ctx.strokeStyle=o.ring||'#fff'; ctx.globalAlpha=p; ctx.stroke(); }
+  ctx.restore();
+}
 export function drawOverlays(ctx,W,H,overlays,t,assets){
-  for(const o of overlays||[]){
-    if(t<o.start||t>=o.end) continue;
-    if(o.kind==='wheel') drawWheel(ctx,W,H,o,t,assets); else drawSticker(ctx,W,H,o,t,assets);
+  const on=(overlays||[]).filter(o=>t>=o.start&&t<o.end);
+  for(const o of on){
+    if(o.kind==='wheel') drawWheel(ctx,W,H,o,t,assets);
+    else if(o.kind==='doodle') drawDoodle(ctx,W,H,o,t);
+    else if(o.kind==='image') drawSticker(ctx,W,H,o,t,assets);
   }
+  // The ending card reframes the whole picture (video and the layers on it) into the circle; text stays outside.
+  for(const o of on) if(o.kind==='outro') drawOutro(ctx,W,H,o,t);
 }

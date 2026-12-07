@@ -8,6 +8,8 @@
   function open(){
     loading??=(async()=>{
       const css=document.createElement('link');css.rel='stylesheet';css.href='/video-studio/video-studio.css';document.head.append(css);
+      // Handwriting fonts (Vietnamese subsets) for the doodle / handwriting templates.
+      const fonts=document.createElement('link');fonts.rel='stylesheet';fonts.href='https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&family=Patrick+Hand&display=swap';document.head.append(fonts);
       panel.innerHTML='<p style="padding:24px;color:#5F6B64">Đang mở Chỉnh sửa video…</p>';
       try{const {mount}=await import('/video-studio/app.js');app=await mount(panel);}
       catch(error){loading=null;panel.innerHTML='';const p=document.createElement('p');p.style.cssText='padding:24px;color:#b91c1c';p.textContent='Không mở được Chỉnh sửa video: '+error.message;panel.append(p);}

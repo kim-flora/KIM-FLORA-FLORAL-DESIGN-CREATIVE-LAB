@@ -2,18 +2,24 @@
 // both preview and export. Sizes are fractions of the frame height.
 import { uid } from './ids.js';
 
-const fonts = { inter:"'Inter', Arial, sans-serif", serif:"'Playfair Display', Georgia, serif", system:"Arial, Helvetica, sans-serif" };
-export const fontNames = { inter:'Inter (hiện đại)', serif:'Playfair (sang trọng)', system:'Arial' };
+const fonts = { inter:"'Inter', Arial, sans-serif", serif:"'Playfair Display', Georgia, serif", hand:"'Dancing Script', 'Patrick Hand', cursive", marker:"'Patrick Hand', 'Dancing Script', cursive", system:"Arial, Helvetica, sans-serif" };
+export const fontFaces = ['Dancing Script','Patrick Hand'];
+export const fontNames = { inter:'Inter (hiện đại)', serif:'Playfair (sang trọng)', hand:'Dancing Script (viết tay)', marker:'Patrick Hand (bút dạ)', system:'Arial' };
 
 export const textAnimations = {
   none:'Đứng yên', fade:'Hiện dần', rise:'Trượt lên nhẹ', typewriter:'Gõ chữ', words:'Nảy từng từ', slide:'Trượt từ trái',
   zoom:'Phóng bật', blur:'Hiện từ mờ', marquee:'Chạy ngang liên tục', karaoke:'Tô màu theo lời', wave:'Sóng chữ',
-  shimmer:'Ánh kim lấp lánh', neon:'Neon phát sáng', title2:'Tiêu đề 2 tầng (dòng 1 nhỏ)', flyword:'Chữ bay ánh sáng', slideblur:'Trượt nhòe + gạch chân'
+  shimmer:'Ánh kim lấp lánh', neon:'Neon phát sáng', title2:'Tiêu đề 2 tầng (dòng 1 nhỏ)', flyword:'Chữ bay ánh sáng', slideblur:'Trượt nhòe + gạch chân',
+  knockout:'Chữ lồng video → tách màn', handwrite:'Viết tay từng nét'
 };
 // Effects that use the accent colour.
 export const usesAccent = new Set(['words','karaoke','wave','neon','flyword','slideblur']);
 
 export const textTemplates = [
+  // Opening / ending (片头片尾 reference) and doodle vlog handwriting.
+  {id:'knockout', name:'Chữ lồng video (mở đầu)', sample:'KIM FLORA', font:'inter', weight:900, size:.16, color:'#000000', anim:'knockout', y:.5, dur:3.5},
+  {id:'handwrite', name:'Chữ viết tay', sample:'Vlog cắm hoa', font:'hand', weight:700, size:.11, color:'#ffffff', shadow:true, anim:'handwrite', y:.45, dur:4},
+  {id:'cta', name:'Kêu gọi theo dõi', sample:'Nhớ thả tim & theo dõi Kim Flora nhé ♥', font:'inter', weight:700, size:.036, color:'#1A2621', bg:'#ffffffee', anim:'zoom', y:.68},
   // Cinematic set (modelled on the OpenFilm-style reference): write your own words, the motion stays.
   {id:'cine-title', name:'Tiêu đề 2 tầng', sample:'Bó hoa dành tặng\nNGƯỜI THƯƠNG', font:'inter', weight:800, size:.07, color:'#1A2621', shadow:false, anim:'title2', y:.2},
   {id:'cine-fly', name:'Chữ bay ánh sáng', sample:'Mỗi bông hoa là một lời chúc', font:'inter', weight:800, size:.056, color:'#FFF7EC', accent:'#FFC78A', shadow:true, anim:'flyword', y:.45},
@@ -88,6 +94,7 @@ function drawText(ctx,W,H,x,t){
   }
 
   if(anim==='title2'){ drawTitle2(ctx,W,H,x,age,outA,px); ctx.restore(); return; }
+  if(anim==='knockout'){ drawKnockout(ctx,W,H,x,age,dur,px); ctx.restore(); return; }
   const room=x.align==='left'?1-x.x:x.align==='right'?x.x:2*Math.min(x.x,1-x.x);
   const maxW=Math.max(.3,Math.min(.92,room*.96))*W;
   const lines=wrapLines(ctx,String(x.text),maxW);
@@ -147,6 +154,18 @@ function drawText(ctx,W,H,x,t){
     });
     ctx.restore(); return;
   }
+  if(anim==='handwrite'){
+    // Lines are written one after another, left to right, with a pen tip leading.
+    const totalW=widths.reduce((a,b)=>a+b,0), write=Math.min(dur*.75,Math.max(.8,totalW/W*1.6));
+    let budget=easeIn2(clamp01(age/write))*totalW;
+    lines.forEach((l,i)=>{ const w=Math.min(widths[i],Math.max(0,budget)); budget-=widths[i]; if(w<=0) return;
+      const x0=startX(i), y=top+i*lh;
+      ctx.save(); ctx.beginPath(); ctx.rect(x0-px*.3,y-lh*.8,w+px*.3,lh*1.6); ctx.clip(); drawLine(ctx,x,px,age,l,x0,y); ctx.restore();
+      if(w<widths[i]){ ctx.save(); ctx.globalAlpha=outA*.9; ctx.fillStyle=x.color||'#fff'; ctx.shadowColor='rgba(255,255,255,.8)'; ctx.shadowBlur=px*.25;
+        ctx.beginPath(); ctx.arc(x0+w,y+Math.sin(age*40)*px*.18,Math.max(2,px*.06),0,Math.PI*2); ctx.fill(); ctx.restore(); }
+    });
+    ctx.restore(); return;
+  }
   if(anim==='flyword'){
     let wi=0;
     lines.forEach((l,i)=>{ let off=0;
@@ -199,6 +218,26 @@ function drawText(ctx,W,H,x,t){
       drawLine(ctx,{...x,color:x.accent,outline:false,shadow:false},px,age,l,startX(i),top+i*lh,true); ctx.restore(); });
   }
   ctx.restore();
+}
+const easeIn2=v=>v<.5?2*v*v:1-(-2*v+2)**2/2;
+// Opening title: the video shows only through the letters on a solid screen; the
+// letters close in, hold, then the screen splits top/bottom to reveal the video.
+let koC=null;
+function drawKnockout(ctx,W,H,x,age,dur,px){
+  koC??=document.createElement('canvas'); if(koC.width!==W||koC.height!==H){ koC.width=W; koC.height=H; }
+  const m=koC.getContext('2d'); m.setTransform(1,0,0,1,0,0); m.clearRect(0,0,W,H);
+  m.fillStyle=x.color||'#000'; m.fillRect(0,0,W,H);
+  const text=String(x.text).replace(/\s*\n\s*/g,' ');
+  m.font=`${x.weight||900} ${px}px ${fonts[x.font]||fonts.inter}`; m.textAlign='center'; m.textBaseline='middle';
+  const close=easeOut(clamp01(age/1.1)), spread=(1-close)*.9;
+  if('letterSpacing' in m) m.letterSpacing=`${(spread+(x.spacing||0))*px}px`;
+  let tw=m.measureText(text).width, fpx=px; if(tw>W*.94){ fpx=Math.floor(px*W*.94/tw); m.font=`${x.weight||900} ${fpx}px ${fonts[x.font]||fonts.inter}`; }
+  const splitStart=Math.max(1.4,dur-1.1), sp=easeIn2(clamp01((age-splitStart)/.9)), grow=1+.15*clamp01((age-1.1)/Math.max(.1,splitStart-1.1))+.25*sp;
+  m.save(); m.translate(W/2,x.y*H); m.scale(grow,grow); m.globalCompositeOperation='destination-out'; m.fillText(text,0,0); m.restore();
+  if(sp<=0){ ctx.drawImage(koC,0,0); return; }
+  const cut=x.y*H, off=sp*H*.6;
+  ctx.drawImage(koC,0,0,W,cut,0,-off,W,cut);
+  ctx.drawImage(koC,0,cut,W,H-cut,0,cut+off,W,H-cut);
 }
 // Small label line on top, big title below (first line of the text is the label).
 function drawTitle2(ctx,W,H,x,age,outA,px){

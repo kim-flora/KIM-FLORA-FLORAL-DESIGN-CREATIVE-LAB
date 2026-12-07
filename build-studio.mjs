@@ -173,7 +173,10 @@ save('index.html',html);
 const iconSources=[html,...readdirSync('public').filter(f=>f.endsWith('.js')&&f!=='studio-icons.js').map(f=>read('public/'+f))];
 save('studio-icons.js',buildIcons(iconSources).runtime);
 writeFileSync('studio-tailwind-input.css','@tailwind base;@tailwind components;@tailwind utilities;');
-execFileSync('node_modules/.bin/tailwindcss',['-i','studio-tailwind-input.css','--content','public/*.html,public/*.js','-o','public/studio-layout.css','--minify'],{stdio:'inherit'});
+execFileSync('node_modules/.bin/tailwindcss',['-i','studio-tailwind-input.css','--content','public/*.html,public/*.js','-o','public/studio-layout.css','--minify'],{stdio:'inherit',
+  // Tailwind 3 bundles its own browserslist/caniuse-lite copy, so `update-browserslist-db` cannot refresh it;
+  // the age warning is noise here (the output targets current Chrome/Edge).
+  env:{...process.env,BROWSERSLIST_IGNORE_OLD_DATA:'1'}});
 
 function freehandStudio(script,html){
   function splice(source,start,end,replacement){

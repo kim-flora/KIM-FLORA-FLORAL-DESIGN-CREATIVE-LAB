@@ -2,7 +2,7 @@
 import * as Store from './store.js';
 import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime, transitions, geoAt, motionPresets, keyFields } from './engine.js';
 import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames } from './text-fx.js';
-import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys } from './color.js';
+import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys } from './color.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
 import { Assets, newWheel, newSticker, newDoodle, newOutro, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinCanvas, overlayMedia } from './overlays.js';
@@ -12,7 +12,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=t=>{ t=Math.max(0,t||0); const m=Math.floor(t/60), s=t-m*60; return `${String(m).padStart(2,'0')}:${s.toFixed(2).padStart(5,'0')}`; };
 const fmtSize=b=>b>1e9?(b/1e9).toFixed(2)+' GB':b>1e6?(b/1e6).toFixed(1)+' MB':Math.round(b/1e3)+' KB';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-const quickSliders=['light','contrast','highlights','shadows','temp','vibrance'];
+const quickSliders=['light','contrast','highlights','shadows','temp','vibrance','vignette','letterbox'];
 const LAST='kim-flora-video-studio-last';
 
 export async function mount(root){
@@ -500,7 +500,7 @@ class VideoStudio {
     if(!c) return '<p class="vs-hint">Thêm clip vào timeline để chỉnh màu.</p>';
     this.colorClip=c.id;
     const col=c.color, eff=effectiveSettings(col,this.presets), preset=this.presets.find(p=>p.id===col.presetId);
-    const group=(title,keys)=>`<h4 class="vs-h4">${title}</h4>`+keys.map(k=>this.slider(k,sliderLabels[k],Math.round(eff[k]),-100,100,1,'',`data-color ${quickSliders.includes(k)?'':'data-adv'}`)).join('');
+    const group=(title,keys)=>`<h4 class="vs-h4">${title}</h4>`+keys.map(k=>this.slider(k,sliderLabels[k],Math.round(eff[k]),k==='letterbox'?0:-100,100,1,'',`data-color ${quickSliders.includes(k)?'':'data-adv'}`)).join('');
     const h=eff.hsl[this.hslKey];
     return `<h3 class="vs-h">Màu · ${esc(this.media.get(c.mediaId)?.name||'clip')}</h3>
       <p class="vs-sub">Bộ lọc: <b>${esc(preset?.name||'Gốc')}</b> · <button type="button" class="vs-link" data-act="showFilters">đổi bộ lọc</button></p>
@@ -513,7 +513,7 @@ class VideoStudio {
         <button type="button" class="vs-btn" data-hold="before">Giữ để xem gốc</button>
         <label class="vs-check"><input type="checkbox" id="vsSplit" ${this.player.view.split>=0?'checked':''}> Chia đôi trước/sau</label>
       </div>
-      ${group('Ánh sáng',toneKeys)}${group('Màu',colorKeys)}${group('Chi tiết',detailKeys)}
+      ${group('Ánh sáng',toneKeys)}${group('Màu',colorKeys)}${group('Chi tiết',detailKeys)}${group('Hiệu ứng khung',effectKeys)}
       <div data-adv>
         <h4 class="vs-h4">HSL theo dải màu</h4>
         <div class="vs-hsl-chips">${hslRanges.map(([k,l,,hex])=>`<button type="button" data-hsl="${k}" aria-pressed="${k===this.hslKey}" style="--chip:${hex}" title="${l}">${l}</button>`).join('')}</div>

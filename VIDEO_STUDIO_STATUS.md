@@ -70,6 +70,12 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 - Xuất video mở trong hộp thoại (Esc để đóng).
 - Đã kiểm qua giao diện ở 1600×900: chuyển thư viện, chọn clip/chữ, bộ lọc, chuyển cảnh, kéo thả media vào đầu timeline, kéo đổi cao timeline, xuất trong hộp thoại; không có lỗi JavaScript. Chưa kiểm trên màn hình nhỏ hơn 1300 px và trên điện thoại.
 
+## Preset “Điện ảnh (Cinematic Film)” (07/12)
+
+- Dựng theo clip mẫu CapCut (亮度 5, 对比度 5, 清晰度 15, 阴影 −5, 色温 −5, 暗角 10, lọc 青橙 80, lọc 敦刻尔克 60, 电影感画幅 30). Thông số được khớp trên cặp khung trước/sau cùng thời điểm trong clip mẫu; sai số trung bình 7,4/255 mỗi kênh (render bằng chính shader của Studio).
+- Thêm 2 thanh mới ở nhóm “Hiệu ứng khung”: Tối góc (vignette) và Viền điện ảnh (khung đen trên/dưới, 30 = mỗi viền 9 % chiều cao). Vẽ sau màu, trước sticker và chữ; có trong cả xem trước lẫn xuất.
+- Giới hạn: thanh Cường độ bộ lọc giảm các thanh trượt, tối góc và viền, nhưng không giảm phần đường cong tách tông (R/B) — chỉnh trong Đường cong nếu muốn nhẹ hơn.
+
 ## Kiểm thử thực tế
 
 Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebGL dùng SwiftShader (phần mềm, **không có GPU**). Tệp mẫu do ffmpeg tạo (bảng màu thử, ảnh hoa có sẵn trong repo, âm sine), không dùng dữ liệu thật.

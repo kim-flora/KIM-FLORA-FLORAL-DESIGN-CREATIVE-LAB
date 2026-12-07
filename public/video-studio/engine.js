@@ -145,6 +145,7 @@ export class Compositor {
     }
     const settings=effectiveSettings(c.color, this.presets||undefined);
     ctx.drawImage(this.color.render(L.src,L.sw,L.sh,W,H,settings,geo,view),0,0);
+    if(!view.bypass) drawFrameFx(ctx,W,H,settings);
     const f=fadeAt(L.seg,t); if(f<1){ ctx.fillStyle=`rgba(0,0,0,${1-f})`; ctx.fillRect(0,0,W,H); }
   }
   compose(ctx,W,H,project,layers,t,view={}){
@@ -161,6 +162,18 @@ export class Compositor {
     drawTexts(ctx,W,H,project.texts,t);
     ctx.restore();
   }
+}
+// Vignette multiplies the frame by 1 - k·smoothramp(r) where r is the elliptical distance
+// (centre 0, corners 1); letterbox draws black bars, each 0.3·H·v/100 tall (v=30 → 9 %).
+export function drawFrameFx(ctx,W,H,s){
+  const v=Math.max(-100,Math.min(100,s.vignette||0)), lb=Math.max(0,Math.min(100,s.letterbox||0));
+  if(v){
+    ctx.save(); ctx.translate(W/2,H/2); ctx.scale(W/2,H/2);
+    const g=ctx.createRadialGradient(0,0,0,0,0,Math.SQRT2), k=Math.abs(v)/100*.8, col=v>0?'0,0,0':'255,255,255';
+    for(let i=0;i<=10;i++){ const r=i/10, a=k*Math.max(0,(r-.35)/.65)**2; g.addColorStop(r,`rgba(${col},${a.toFixed(4)})`); }
+    ctx.fillStyle=g; ctx.fillRect(-1,-1,2,2); ctx.restore();
+  }
+  if(lb){ const h=Math.round(H*.3*lb/100); ctx.fillStyle='#000'; ctx.fillRect(0,0,W,h); ctx.fillRect(0,H-h,W,h); }
 }
 function blend(ctx,W,H,a,b,p,type,q=p){
   const at=(img,x=0,y=0,s=1,alpha=1)=>{ ctx.save(); ctx.globalAlpha=alpha; ctx.translate(W/2+x,H/2+y); ctx.scale(s,s); ctx.drawImage(img,-W/2,-H/2,W,H); ctx.restore(); };

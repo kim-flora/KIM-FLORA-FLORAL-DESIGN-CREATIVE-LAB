@@ -246,6 +246,7 @@
 .vs-filter.on{border-color:var(--terra);box-shadow:0 0 0 2px #fff inset}
 .f-douyin-white,.f-pastel-airy,.f-korean-soft,.f-soft-pastel{background:linear-gradient(135deg,#FBE9EE,#F6F1EA 55%,#E3EEF4)}
 .f-douyin-dark,.f-dark-background,.f-cinematic-neutral{background:linear-gradient(135deg,#2B2F33,#6B4A47 60%,#C98F7C)}
+.f-cine-film{background:linear-gradient(#000 0 14%,transparent 14% 86%,#000 86%),linear-gradient(135deg,#123A3A,#3F5A4A 55%,#C9A24F)}
 .f-clean-product,.f-true-color{background:linear-gradient(135deg,#FFFFFF,#E9ECEF 60%,#F7D9C4)}
 .f-fine-art{background:linear-gradient(135deg,#D8CFC0,#9C8F7E 60%,#6E6457)}
 .f-christmas{background:linear-gradient(135deg,#B3261E,#1E6B3A)}

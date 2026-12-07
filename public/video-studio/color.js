@@ -7,11 +7,14 @@ import { hslRanges } from '/floral-adjust.js';
 export const toneKeys = ['light','contrast','highlights','shadows','whites','blacks','gamma'];
 export const colorKeys = ['temp','tint','vibrance','sat'];
 export const detailKeys = ['clarity','sharpen'];
-export const sliderKeys = [...toneKeys, ...colorKeys, ...detailKeys];
+// Frame effects: drawn by the compositor over the graded clip (not in the shader).
+export const effectKeys = ['vignette','letterbox'];
+export const sliderKeys = [...toneKeys, ...colorKeys, ...detailKeys, ...effectKeys];
 export const sliderLabels = {
   light:'Phơi sáng', contrast:'Tương phản', highlights:'Vùng sáng', shadows:'Vùng tối', whites:'Điểm trắng', blacks:'Điểm đen', gamma:'Gamma',
   temp:'Nhiệt độ màu (−lạnh / +ấm)', tint:'Tint (−xanh lá / +hồng tím)', vibrance:'Độ rực thông minh', sat:'Bão hòa',
-  clarity:'Độ trong (clarity)', sharpen:'Độ nét'
+  clarity:'Độ trong (clarity)', sharpen:'Độ nét',
+  vignette:'Tối góc (vignette)', letterbox:'Viền điện ảnh (khung đen trên/dưới)'
 };
 export { hslRanges };
 
@@ -48,6 +51,13 @@ export const builtInPresets = [
   P('cinematic-neutral','Cinematic Neutral','Trung tính, giảm bão hòa, giữ vùng sáng.',{contrast:10,highlights:-16,shadows:6,whites:-6,blacks:-6,sat:-10,temp:-4,tint:-2,clarity:6}),
   P('dark-background','Dark Background','Nền tối sâu, chủ thể nổi.',{light:-10,contrast:14,highlights:-6,shadows:-10,whites:12,blacks:-14,vibrance:8,clarity:8}),
   P('christmas','Christmas','Đỏ và xanh lá đậm hơn, ấm nhẹ.',{contrast:10,highlights:-10,temp:6,vibrance:8},{red:{h:0,s:12,l:0},green:{h:0,s:8,l:-6}}),
+  // Cinematic film look, fitted to a CapCut reference grade (brightness 5, contrast 5, clarity 15,
+  // shadows -5, temp -5, vignette 10, teal-orange filter 80, Dunkirk filter 60, cinematic frame 30).
+  // Fitted on matching before/after frames: darker mids, highlights held back, lower saturation,
+  // cyan-green shadows and warm-yellow highlights (split tone in the R/B curves), corner darkening, bars.
+  {...P('cine-film','Điện ảnh (Cinematic Film)','Tông phim: trầm, giảm bão hòa, bóng xanh ngọc, sáng ngả vàng, tối góc và viền đen trên/dưới.',
+    {light:3,contrast:9,shadows:-17,whites:-53,gamma:-45,temp:9,tint:-12,sat:-40,clarity:10,vignette:38,letterbox:30}),
+    curves:{master:[[0,0],[255,255]],r:[[0,0],[64,55],[192,204],[255,255]],g:[[0,0],[255,255]],b:[[0,0],[64,69],[192,183],[255,255]]}},
   P('nail-closeup','Nail Close-up','Cận cảnh nail: nét bề mặt, da tay sáng đều.',{light:6,contrast:6,highlights:-12,temp:-4,vibrance:6,clarity:8,sharpen:18},{orange:{h:0,s:-6,l:6}})
 ];
 

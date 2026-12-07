@@ -327,3 +327,22 @@
 .vs-order{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 8px;font-size:12px;color:var(--muted)}
 .vs-order span{margin-right:auto}
 .vs-lib .vs-subtabs{position:sticky;top:-1px;background:#fff;z-index:2;flex-wrap:wrap}
+
+/* Timeline editing (07/12): snapping, drag readout, clearer trim handles */
+.vs-timeline{position:relative}
+.vs-snap{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #F59E0B;z-index:8;pointer-events:none}
+.vs-snap::before{content:"";position:absolute;top:18px;left:-4px;width:7px;height:7px;background:#F59E0B;transform:rotate(45deg)}
+.vs-tl-tip{position:absolute;z-index:20;pointer-events:none;background:#1A2621;color:#fff;font-size:11px;font-variant-numeric:tabular-nums;padding:3px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.vs-tool.snap[aria-pressed="true"]{background:#FEF3C7;border-color:#F59E0B;color:#92400E}
+.vs-tool.snap[aria-pressed="false"]{opacity:.6}
+.vs-item .h{width:12px;cursor:col-resize}
+.vs-item .h::after{content:"";position:absolute;top:30%;bottom:30%;left:50%;width:2px;margin-left:-1px;border-radius:1px;background:rgba(255,255,255,0)}
+.vs-item:hover .h{background:rgba(255,255,255,.25)}
+.vs-item:hover .h::after{background:rgba(255,255,255,.9)}
+.vs-item.on .h{background:#F59E0B}
+.vs-item.on .h::after{background:#1A2621}
+.vs-item.on .h.l{border-radius:6px 0 0 6px}.vs-item.on .h.r{border-radius:0 6px 6px 0}
+.vs-playhead::after{content:"";position:absolute;top:0;bottom:0;left:-6px;width:14px}
+.vs-tl-scroll{scroll-behavior:auto}
+/* The transition button sits on the top edge of the cut, so the trim handles below it stay reachable. */
+.vs-trans-dot{top:-3px;transform:translate(-50%,0);width:16px;height:16px;font-size:10px;z-index:6;box-shadow:0 1px 3px rgba(0,0,0,.2)}

@@ -94,6 +94,15 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 - **Chưa kiểm được**: đường AI cho nền rối (mô hình chỉ có trên bản dựng Vercel, môi trường thử không tải được); trong lúc chuyển cảnh giữa 2 clip, chữ tạm nằm trên.
 - Bỏ dòng “Theo video …” trên các thẻ Mẫu; xem trước dừng ở khung cuối thay vì màn đen.
 
+## Xem trước mượt hơn + cắt clip dễ hơn (07/12)
+
+- **Xem trước**: khi chỉ có một clip video trên màn hình, đầu phát chạy theo đồng hồ của chính video (không lệch, không phải seek sửa lệch). Lúc chuyển cảnh, speed-ramp, ảnh tĩnh: lệch nhỏ được bù bằng cách tăng/giảm tốc độ phát một chút; chỉ seek khi lệch > 0,5 s. Clip kế tiếp được nạp sẵn đúng khung đầu khoảng 1,2 s trước điểm nối. Kéo đầu phát: chỉ giữ lệnh seek mới nhất, không xếp hàng các khung cũ.
+- Đo (Chrome headless, không GPU, 3 clip): ở điểm nối b→a bản cũ đứng hình **1,3 s**, bản mới tối đa **0,1 s**; phát 4 s không có lần seek sửa lệch nào và đầu phát không giật lùi.
+- **Timeline**: hút dính (🧲, phím N) vào đầu phát, điểm nối, mép chữ/lớp/nhạc, có vạch vàng báo; kéo mép clip thì khung xem hiện đúng khung ở mép đang cắt, thả ra đầu phát quay lại chỗ cũ; nhãn nổi hiện độ dài / thời điểm khi kéo; nút **Cắt trái / Cắt phải** (Q / W) cắt bỏ phần trước/sau đầu phát của clip, chữ, lớp hoặc nhạc; ↑/↓ nhảy điểm nối; +/− và Ctrl+cuộn thu phóng giữ nguyên vị trí dưới chuột/đầu phát; cuộn thường để trượt ngang; nhấp đúp clip để về đầu clip; Esc bỏ chọn.
+- **Sửa lỗi**: nút tròn chuyển cảnh nằm đè đúng lên điểm nối nên che cả hai tay cắt mép — kéo mép ở điểm nối bị bấm nhầm vào nút. Nút đã chuyển lên mép trên của làn. Tay cắt rộng hơn (12 px), hiện rõ khi rê chuột và khi clip được chọn.
+- Đã kiểm (Playwright): cắt mép phải bằng chuột (xem khung theo mép, nhãn độ dài), hút dính chữ vào điểm nối chính xác, Q/W, hoàn tác, ↑/↓, thu phóng; không có lỗi JavaScript. Lựa chọn bật/tắt hút dính lưu ở `localStorage` khóa `kim-flora-video-snap`; không đổi cấu trúc dự án hay IndexedDB.
+- Chưa kiểm: máy có GPU thật, tệp iPhone/Android thật.
+
 ## Kiểm thử thực tế
 
 Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebGL dùng SwiftShader (phần mềm, **không có GPU**). Tệp mẫu do ffmpeg tạo (bảng màu thử, ảnh hoa có sẵn trong repo, âm sine), không dùng dữ liệu thật.

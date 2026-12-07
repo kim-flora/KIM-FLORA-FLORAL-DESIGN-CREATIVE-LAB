@@ -346,3 +346,7 @@
 .vs-tl-scroll{scroll-behavior:auto}
 /* The transition button sits on the top edge of the cut, so the trim handles below it stay reachable. */
 .vs-trans-dot{top:-3px;transform:translate(-50%,0);width:16px;height:16px;font-size:10px;z-index:6;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.vs-keys-box{margin-top:14px}
+.vs-keys-box>summary{cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);list-style-position:inside}
+.vs-keys-box[open]>summary{margin-bottom:4px}
+.vs-tl-bar>label.vs-mini{margin-left:auto}

@@ -243,11 +243,11 @@ class VideoStudio {
   libMedia(){
     return `<div class="vs-lib-head"><h3 class="vs-h">Media</h3><button type="button" class="vs-btn primary sm" data-act="importFiles">+ Nhập</button></div>
       <ul class="vs-tiles">${this.mediaItems()}</ul>
-      <p class="vs-note">Kéo thả video, ảnh, nhạc vào đây. Tệp lưu trong trình duyệt máy này, tệp gốc không bị sửa.</p>`;
+      `;
   }
   mediaItems(filter){
     const ids=this.project.mediaIds.filter(id=>!filter||filter(this.media.get(id)));
-    if(!ids.length) return '<li class="vs-empty">Chưa có tệp. Bấm “+ Nhập” hoặc kéo thả vào đây.</li>';
+    if(!ids.length) return '<li class="vs-empty">Chưa có tệp.</li>';
     return ids.map(id=>{
       const m=this.media.get(id)||{id,name:'?',missing:true};
       const used=this.project.clips.some(c=>c.mediaId===id)||this.project.audio.some(a=>a.mediaId===id);
@@ -264,39 +264,37 @@ class VideoStudio {
   }
   libTrans(){
     const c=this.sel?.type==='clip'?this.find():null, i=c?this.project.clips.indexOf(c):-1;
-    if(i>0) return this.panelTransition(c)+'<p class="vs-note">Mẹo: bấm nút tròn giữa 2 clip trên timeline để chọn nhanh điểm nối.</p>';
+    if(i>0) return this.panelTransition(c);
     const n=this.project.clips.length;
     if(n<2) return `<h3 class="vs-h">Chuyển cảnh</h3>
-      <div class="vs-empty-note"><p>Chuyển cảnh nằm <b>giữa 2 clip</b>. Timeline đang có ${n?'1 clip':'chưa có clip'} nên chưa có điểm nối.</p>
-      ${n?`<p>Để tạo điểm nối: đưa đầu phát tới chỗ muốn chuyển cảnh rồi bấm <b>Tách</b>; hoặc thêm clip thứ hai từ Media.</p>
-      <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="split">✂ Tách tại đầu phát</button><button type="button" class="vs-btn" data-lib="media">+ Thêm clip</button></div>
-      <p class="vs-note">Muốn clip hiện dần lúc mở đầu hoặc tối dần lúc kết thúc: chọn clip → mục <b>Hiệu ứng vào / ra</b> ở bảng bên phải.</p>`:`<div class="vs-btnrow"><button type="button" class="vs-btn primary" data-lib="media">+ Thêm clip</button></div>`}</div>
+      <div class="vs-empty-note"><p>Cần ít nhất 2 clip.</p>
+      ${n?`<div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="split">✂ Tách tại đầu phát</button><button type="button" class="vs-btn" data-lib="media">+ Thêm clip</button></div>
+      `:`<div class="vs-btnrow"><button type="button" class="vs-btn primary" data-lib="media">+ Thêm clip</button></div>`}</div>
       <div class="vs-trans-grid" aria-disabled="true">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" disabled>${l}</button>`).join('')}</div>`;
-    return `<h3 class="vs-h">Chuyển cảnh</h3><p class="vs-sub">Chưa chọn điểm nối: bấm một kiểu để áp cho <b>mọi</b> điểm nối, hoặc bấm nút tròn giữa 2 clip trên timeline để chỉnh riêng.</p>
+    return `<h3 class="vs-h">Chuyển cảnh</h3><p class="vs-sub">Áp cho mọi điểm nối</p>
       <div class="vs-trans-grid">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" data-trans-all="${k}">${l}</button>`).join('')}</div>`;
   }
   libFilter(){
-    const c=this.colorTargetFor(); if(!c) return '<h3 class="vs-h">Bộ lọc màu</h3><p class="vs-hint">Thêm clip vào timeline để dùng bộ lọc.</p>';
+    const c=this.colorTargetFor(); if(!c) return '<h3 class="vs-h">Bộ lọc màu</h3><p class="vs-hint">Chưa có clip.</p>';
     this.colorClip=c.id;
     const col=c.color, preset=this.presets.find(p=>p.id===col.presetId);
-    return `<h3 class="vs-h">Bộ lọc màu</h3><p class="vs-sub">Áp cho: <b>${esc(this.targetName(c))}</b> (${c.kind==='adjust'?'mọi thứ bên dưới trong đoạn này':this.sel?.type==='clip'?'clip đang chọn':'clip tại đầu phát'}). Chỉnh chi tiết ở mục <button type="button" class="vs-link" data-lib="adjust">Điều chỉnh</button>.</p>
+    return `<h3 class="vs-h">Bộ lọc màu</h3>
       <div class="vs-filter-grid">
         <button type="button" class="vs-filter ${!col.presetId?'on':''}" data-preset=""><span>Gốc</span></button>
         ${this.presets.map(p=>`<button type="button" class="vs-filter f-${esc(p.id)} ${p.id===col.presetId?'on':''}" data-preset="${esc(p.id)}" title="${esc(p.note||'Preset của bạn')}"><span>${esc(p.name)}${p.custom?' ★':''}</span></button>`).join('')}
       </div>
       ${preset?this.slider('intensity','Cường độ',col.intensity,0,100,1,'%','data-intensity'):''}
       <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="colorAll">Áp cho mọi clip</button><button type="button" class="vs-btn" data-act="resetColor">Về màu gốc</button></div>
-      <p class="vs-note">Màu trên màn hình là mô phỏng – đối chiếu với hàng thật trước khi đăng.</p>`;
+      `;
   }
   // CapCut-style "Điều chỉnh": every light/colour control, grouped in tabs, for the
   // selected clip / clip at the playhead, or for an adjustment layer.
   libAdjust(){
     const c=this.colorTargetFor(), tabs=[['light','Ánh sáng'],['color','Màu sắc'],['hsl','HSL'],['curve','Đường cong'],['fx','Hiệu ứng']];
     const add=`<button type="button" class="vs-btn sm" data-act="addAdjust" title="Một dải trên làn Lớp: chỉnh màu cho mọi clip bên dưới trong đoạn thời gian đó">+ Lớp điều chỉnh</button>`;
-    if(!c) return `<div class="vs-lib-head"><h3 class="vs-h">Điều chỉnh</h3></div><p class="vs-hint">Thêm clip vào timeline để chỉnh ánh sáng và màu.</p>`;
-    const who=c.kind==='adjust'?'áp cho mọi thứ bên dưới trong đoạn này':this.sel?.type==='clip'?'clip đang chọn':'clip tại đầu phát';
+    if(!c) return `<div class="vs-lib-head"><h3 class="vs-h">Điều chỉnh</h3></div><p class="vs-hint">Chưa có clip.</p>`;
     return `<div class="vs-lib-head"><h3 class="vs-h">Điều chỉnh</h3>${add}</div>
-      <p class="vs-sub">Đang chỉnh: <b>${esc(this.targetName(c))}</b> · ${who}</p>
+      
       <div class="vs-subtabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" data-adjtab="${k}" aria-selected="${this.adjTab===k}">${l}</button>`).join('')}</div>
       ${this.panelColor({tab:this.adjTab,target:c})}`;
   }
@@ -304,7 +302,7 @@ class VideoStudio {
   renderInspector(){
     const body=$('#vsPanel',this.root), s=this.sel, top=body.scrollTop, key=s?.type+':'+s?.id+':'+this.ctab, same=this.lastInsp===key;
     let html;
-    const colorHere=()=>this.lib==='adjust'?'<p class="vs-hint">Đang chỉnh ánh sáng và màu ở mục <b>Điều chỉnh</b> bên trái.</p>':this.panelColor();
+    const colorHere=()=>this.lib==='adjust'?'':this.panelColor();
     if(s?.type==='clip'&&this.find()) html=`<div class="vs-subtabs" role="tablist">${[['clip','Cơ bản'],['color','Màu']].map(([k,l])=>`<button type="button" role="tab" data-ctab="${k}" aria-selected="${this.ctab===k}">${l}</button>`).join('')}</div>`+(this.ctab==='color'?colorHere():this.panelClip());
     else if(s?.type==='text'&&this.find()) html=this.panelText('edit');
     else if(s?.type==='overlay'&&this.find()) html=this.panelOverlay('edit');
@@ -315,11 +313,10 @@ class VideoStudio {
   panelProject(){
     const p=this.project;
     return `<h3 class="vs-h">Dự án</h3>
-      <p class="vs-hint">Bấm vào clip, chữ, lớp hoặc nhạc trên timeline để chỉnh thuộc tính ở đây.</p>
+      
       <label class="vs-check"><input type="checkbox" id="vsOrig" ${p.originalAudio?'checked':''}> Giữ tiếng gốc của clip</label>
       ${this.panelCanvas()}
-      <h4 class="vs-h4">Phím tắt</h4>
-      <ul class="vs-keys"><li><kbd>Space</kbd> phát/dừng</li><li><kbd>S</kbd> tách tại playhead</li><li><kbd>Del</kbd> xóa mục đang chọn</li><li><kbd>←</kbd><kbd>→</kbd> từng khung, <kbd>Shift</kbd> 1 giây</li><li><kbd>Ctrl</kbd>+<kbd>Z</kbd> hoàn tác</li><li><kbd>B</kbd> nhịp vòng icon</li><li><kbd>Q</kbd>/<kbd>W</kbd> cắt bỏ phần trước/sau đầu phát</li><li><kbd>↑</kbd><kbd>↓</kbd> nhảy tới điểm nối trước/sau</li><li><kbd>N</kbd> bật/tắt hút dính</li><li><kbd>+</kbd>/<kbd>−</kbd> hoặc <kbd>Ctrl</kbd>+cuộn: thu phóng timeline</li><li>Nhấp đúp clip: đưa đầu phát về đầu clip</li><li><kbd>Esc</kbd> bỏ chọn</li></ul>`;
+      <details class="vs-keys-box"><summary>Phím tắt</summary><ul class="vs-keys"><li><kbd>Space</kbd> phát/dừng</li><li><kbd>S</kbd> tách tại playhead</li><li><kbd>Del</kbd> xóa mục đang chọn</li><li><kbd>←</kbd><kbd>→</kbd> từng khung, <kbd>Shift</kbd> 1 giây</li><li><kbd>Ctrl</kbd>+<kbd>Z</kbd> hoàn tác</li><li><kbd>B</kbd> nhịp vòng icon</li><li><kbd>Q</kbd>/<kbd>W</kbd> cắt bỏ phần trước/sau đầu phát</li><li><kbd>↑</kbd><kbd>↓</kbd> nhảy tới điểm nối trước/sau</li><li><kbd>N</kbd> bật/tắt hút dính</li><li><kbd>+</kbd>/<kbd>−</kbd> hoặc <kbd>Ctrl</kbd>+cuộn: thu phóng timeline</li><li>Nhấp đúp clip: đưa đầu phát về đầu clip</li><li><kbd>Esc</kbd> bỏ chọn</li></ul></details>`;
   }
   openExport(){ this.exportOpen=true; this.player.pause(); $('#vsExportModal',this.root).hidden=false; this.renderExport(); $('#vsExportModal .vs-icon',this.root)?.focus(); }
   closeExport(){ this.exportOpen=false; $('#vsExportModal',this.root).hidden=true; }
@@ -336,7 +333,7 @@ class VideoStudio {
         <label>Bắt đầu (giây gốc)<input type="number" data-clip="in" step="0.01" min="0" max="${m.duration||0}" value="${c.in.toFixed(2)}"></label>
         <label>Kết thúc (giây gốc)<input type="number" data-clip="out" step="0.01" min="0" max="${m.duration||0}" value="${c.out.toFixed(2)}"></label></div>
       <label class="vs-field">Tốc độ<select data-clip="speed">${[.25,.5,.75,1,1.25,1.5,2,3,4].map(v=>`<option value="${v}" ${v===c.speed?'selected':''}>${v}×</option>`).join('')}</select></label>
-      ${c.speed!==1?'<p class="vs-note">Đổi tốc độ sẽ đổi cao độ tiếng gốc. Nếu không cần tiếng gốc, hãy tắt tiếng clip.</p>':''}
+      ${c.speed!==1?'<p class="vs-note">Tiếng gốc đổi cao độ theo tốc độ.</p>':''}
       ${this.slider('volume','Âm lượng tiếng gốc',Math.round(c.volume*100),0,100,1,'%','data-clipslider')}
       <label class="vs-check"><input type="checkbox" data-clip="muted" ${c.muted?'checked':''}> Tắt tiếng clip này</label>
       ${this.denoiseUI(c,'data-clipslider')}`
@@ -354,7 +351,7 @@ class VideoStudio {
       ${sec('frame','Khung hình',`<div class="vs-seg" role="group" aria-label="Cách đặt hình">
           <button type="button" data-geo-fit="fill" aria-pressed="${g.fit!=='fit'}">Lấp đầy khung</button>
           <button type="button" data-geo-fit="fit" aria-pressed="${g.fit==='fit'}">Hiện trọn hình</button></div>
-        ${g.fit!=='fit'?'<p class="vs-note">“Lấp đầy” có thể cắt mép; nếu mất tay hoặc hoa ở rìa, chọn “Hiện trọn hình”.</p>':''}
+        ${g.fit!=='fit'?'':''}
         <div class="vs-btnrow">
           <button type="button" class="vs-btn sm" data-act="rotate">⟳ Xoay 90°</button>
           <button type="button" class="vs-btn sm" data-act="flipH" aria-pressed="${!!g.flipH}">Lật ngang</button>
@@ -381,14 +378,14 @@ class VideoStudio {
     const prog=this.subjects.progress(c.mediaId), {cov,have}=this.subjectInfo(c);
     if(prog!==null) return `<p class="vs-note" data-subj-status>Đang tách chủ thể… ${Math.round(prog*100)}%</p><div class="vs-progress"><span style="width:${Math.round(prog*100)}%"></span></div>
       <button type="button" class="vs-btn sm" data-act="subjectStop">Dừng</button>`;
-    if(this.lassoing===c.id) return `<p class="vs-note"><b>Khoanh một vòng quanh chủ thể</b> trên khung xem trước (giữ chuột và vẽ), thả chuột để bắt đầu tách.</p><button type="button" class="vs-btn sm" data-act="subjectLassoCancel">Hủy khoanh</button>`;
-    return `<p class="vs-note">Tách người / bó hoa khỏi nền cho từng khung (${MASK_FPS} khung/giây, khung giữa được nội suy). Dùng cho <b>chữ chạy phía sau chủ thể</b>. Xử lý ngay trên máy, không tải video lên mạng.</p>
+    if(this.lassoing===c.id) return `<p class="vs-note">Khoanh quanh chủ thể trên khung xem trước.</p><button type="button" class="vs-btn sm" data-act="subjectLassoCancel">Hủy khoanh</button>`;
+    return `
       ${cov>0?`<p class="vs-note">${have?'✓ Đã tách cho cả clip.':`Đã tách ${Math.round(cov*100)}% đoạn clip này.`}</p>`:''}
       <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="subjectAuto">✦ ${cov>0?'Tách lại tự động':'Tự nhận chủ thể'}</button>
         <button type="button" class="vs-btn" data-act="subjectLasso" title="Vẽ vòng quanh chủ thể ở khung đầu clip khi tự nhận chưa đúng">✎ Khoanh chủ thể</button></div>
       ${cov>0?`<label class="vs-check"><input type="checkbox" id="vsShowMask" ${this.player.view.showMask?'checked':''}> Tô xanh vùng đã tách để kiểm tra</label>
       <button type="button" class="vs-btn sm danger" data-act="subjectClear">Xóa dữ liệu tách</button>`:''}
-      <p class="vs-note">Nền trơn (phông studio, tường) cho viền chính xác nhất. Nền rối: nếu viền lệch, dùng “Khoanh chủ thể”. Clip 10 giây mất khoảng 1–2 phút trên máy tính thường.</p>`;
+      `;
   }
   async runSubject(c,loop=null,quiet=false){
     const m=this.media.get(c.mediaId); if(!m?.blob) return this.toast('Clip thiếu tệp gốc.','warn');
@@ -405,15 +402,15 @@ class VideoStudio {
     const has=this.project.clips.length;
     const card=(n,title,from,desc,body)=>`<section class="vs-style-card"><header><span class="n">${n}</span><div><h4>${title}</h4></div></header><p>${desc}</p><div class="vs-btnrow">${body}</div></section>`;
     return `<h3 class="vs-h">Mẫu dựng nhanh</h3>
-      <p class="vs-sub">Mỗi mẫu là một bộ chỉnh làm sẵn. Bấm một lần, có thể hoàn tác bằng Ctrl+Z. Chữ do bạn tự gõ.</p>
-      ${has?'':'<p class="vs-hint">Thêm clip hoa vào timeline trước, rồi chọn mẫu.</p>'}
+      
+      ${has?'':'<p class="vs-hint">Chưa có clip.</p>'}
       ${card(1,'Hoa Pastel Douyin','','Màu sáng mềm, đen nâng kiểu matte, trắng không cháy, pastel. Cắt thẳng theo nhịp khoảng 3 giây.',
         `<button type="button" class="vs-btn primary" data-act="stylePastel" ${has?'':'disabled'}>Áp màu cho mọi clip</button><button type="button" class="vs-btn" data-act="styleTrim3" ${has?'':'disabled'}>Cắt gọn mỗi clip ≤ 3 giây</button>`)}
       ${card(2,'Chuyển cảnh tốc độ mượt','','Clip trước tăng tốc, phóng vào và nhòe; clip sau lao tới rồi chậm lại. Kèm màu pastel.',
         `<button type="button" class="vs-btn primary" data-act="styleRamp" ${has>1?'':'disabled title="Cần ít nhất 2 clip"'}>Áp cho mọi điểm nối</button><button type="button" class="vs-btn" data-template="subtitle">+ Phụ đề gọn</button>`)}
-      ${card(3,'Chữ điện ảnh','','Tiêu đề 2 tầng, chữ bay từng từ có vệt sáng, chữ trượt nhòe có gạch chân. Dòng đầu của “Tiêu đề 2 tầng” là dòng chữ nhỏ.',
+      ${card(3,'Chữ điện ảnh','','Tiêu đề 2 tầng, chữ bay từng từ có vệt sáng, chữ trượt nhòe có gạch chân.',
         `<button type="button" class="vs-btn" data-template="cine-title">+ Tiêu đề 2 tầng</button><button type="button" class="vs-btn" data-template="cine-fly">+ Chữ bay ánh sáng</button><button type="button" class="vs-btn" data-template="cine-slide">+ Trượt nhòe</button><button type="button" class="vs-btn" data-act="stylePastel" ${has?'':'disabled'}>Áp màu pastel</button>`)}
-      ${card(4,'Vòng icon xoay','','Icon xếp vòng tròn, trồi lên nửa trên, xoay giật theo nhịp tay chạm. Bạn tự chọn icon (PNG nền trong suốt đẹp nhất).',
+      ${card(4,'Vòng icon xoay','','Icon xếp vòng tròn, trồi lên nửa trên, xoay giật theo nhịp tay chạm.',
         `<button type="button" class="vs-btn primary" data-act="addWheel">Chọn icon & tạo vòng</button>`)}
       ${card(5,'Mở đầu & kết thúc','','Mở đầu: chữ to, video chỉ hiện trong nét chữ, chữ khép lại rồi màn tách đôi. Kết thúc: video thu vào khung tròn viền trắng + chữ kêu gọi theo dõi.',
         `<button type="button" class="vs-btn primary" data-act="addIntro" ${has?'':'disabled'}>+ Chữ lồng video (đầu video)</button><button type="button" class="vs-btn" data-act="addOutro" ${has?'':'disabled'}>+ Khung tròn kết thúc</button>`)}
@@ -431,7 +428,7 @@ class VideoStudio {
   }
   denoiseUI(item,attr){
     return `${this.slider('denoise','Giảm tiếng ồn',denoiseStep(item.denoise),0,100,10,'%',attr)}
-      <p class="vs-note">Lọc tiếng ồn đều (quạt, máy lạnh, xì nền, ù). Mức cao quá làm giọng bị “méo nước”; thử 40–60% trước.</p>${this.dnStatus(item)}`;
+      ${this.dnStatus(item)}`;
   }
   // Starts the noise-reduction passes that are needed and keeps their status text current.
   kickDenoise(){
@@ -455,13 +452,13 @@ class VideoStudio {
       editor=`<h4 class="vs-h4">Icon (${o.icons.length})</h4><div class="vs-icon-grid">${icons}</div>
         <button type="button" class="vs-btn sm" data-act="addIcons">+ Thêm icon</button>
         <h4 class="vs-h4">Nhịp xoay (${(o.beats||[]).length})</h4>
-        <p class="vs-note">Mỗi nhịp vòng xoay 1 bước (${Math.round(360/Math.max(1,o.icons.length))}°). Phát video và <b>bấm phím B</b> mỗi khi tay chạm ly, hoặc chia đều.</p>
+        
         <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="beatHere">♦ Thêm nhịp tại playhead <kbd>B</kbd></button>
           <label class="vs-mini">Chia đều mỗi<select id="vsBeatEvery">${[.4,.5,.6,.8,1,1.5].map(v=>`<option value="${v}" ${v===.8?'selected':''}>${v}s</option>`).join('')}</select></label><button type="button" class="vs-btn sm" data-act="beatEven">Chia</button>
           ${(o.beats||[]).length?'<button type="button" class="vs-btn sm danger" data-act="beatClear">Xóa mọi nhịp</button>':''}</div>
         <div class="vs-chips">${(o.beats||[]).map((b,i)=>`<button type="button" class="vs-chip" data-beat="${i}" title="Bấm để xóa nhịp này">${fmt(o.start+b)} ✕</button>`).join('')}</div>
         <h4 class="vs-h4">Vị trí & kiểu</h4>
-        <p class="vs-note">Kéo trên khung xem trước để đặt tâm vòng (ví dụ ngay miệng ly).</p>
+        
         ${this.slider('radius','Bán kính vòng',Math.round(o.radius*100),8,70,1,'%','data-ovslider')}
         ${this.slider('size','Cỡ icon',Math.round(o.size*100),4,35,1,'%','data-ovslider')}
         ${this.slider('opacity','Độ đậm',Math.round(o.opacity*100),20,100,1,'%','data-ovslider')}
@@ -470,12 +467,12 @@ class VideoStudio {
         <label class="vs-check"><input type="checkbox" data-ov="pop" ${o.pop?'checked':''}> Icon bật ra lúc xuất hiện</label>
         <label class="vs-check"><input type="checkbox" data-ov="blur" ${o.blur?'checked':''}> Nhòe chuyển động khi xoay</label>
         ${times}
-        <p class="vs-note">Chưa hỗ trợ: bàn tay che lên icon.</p>
+        
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     } else if(o?.kind==='doodle'){
       editor=`<h4 class="vs-h4">Vẽ tay (${o.strokes.length} nét)</h4>
         <button type="button" class="vs-btn ${this.drawing?'on-key':'primary'} big" data-act="toggleDraw">${this.drawing?'✓ Xong – tắt bút':'✎ Bật bút để vẽ trên khung xem trước'}</button>
-        <p class="vs-note">Dừng ở khung muốn vẽ, rồi tô theo viền cây, nhà, bình hoa… hoặc viết chữ bằng tay. Khi phát, nét hiện ra đúng thứ tự bạn vẽ.</p>
+        
         <div class="vs-row2"><label>Màu bút<input type="color" data-ov="color" value="${o.color}"></label><label>Thời gian vẽ ra<select data-ov="drawDur">${[.8,1.2,1.5,2,3,4].map(v=>`<option value="${v}" ${o.drawDur===v?'selected':''}>${v} giây</option>`).join('')}</select></label></div>
         ${this.slider('width','Độ dày nét',Math.round(o.width*1000)/10,.3,3,.1,'%','data-ovslider')}
         <label class="vs-check"><input type="checkbox" data-ov="wobble" ${o.wobble?'checked':''}> Rung nét như vẽ tay</label>
@@ -488,18 +485,18 @@ class VideoStudio {
         ${this.slider('radius','Cỡ khung tròn',Math.round(o.radius*100),10,48,1,'%','data-ovslider')}
         ${this.slider('cy','Vị trí dọc',Math.round(o.cy*100),20,70,1,'%','data-ovslider')}
         <div class="vs-row2"><label>Màu viền<input type="color" data-ov="ring" value="${o.ring}"></label><label>Màu nền<input type="color" data-ov="bg" value="${o.bg}"></label></div>
-        ${times}<p class="vs-note">Thêm chữ “Kêu gọi theo dõi” ở tab Chữ để hiện dưới khung tròn.</p>
+        ${times}
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     } else if(o?.kind==='adjust'){
       editor=`<h4 class="vs-h4">Lớp điều chỉnh</h4>
-        <p class="vs-note">Ánh sáng, màu và hiệu ứng ở lớp này áp cho <b>mọi clip và lớp nằm dưới</b> trong khoảng thời gian của nó. Kéo hai mép trên làn Lớp để đổi đoạn áp dụng.</p>
+        
         ${times}
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="adjustFull" title="Kéo dài lớp cho cả video">Áp cho cả video</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>
-        ${this.lib==='adjust'?'<p class="vs-hint">Các thanh chỉnh đang mở ở mục <b>Điều chỉnh</b> bên trái.</p>':this.panelColor({target:o})}`;
+        ${this.lib==='adjust'?'':this.panelColor({target:o})}`;
     } else if(o?.kind==='pip'){
       const m=this.media.get(o.mediaId);
       editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${m?.thumb?`background-image:url('${m.thumb}')`:''}"></div><span>${esc(m?.name||'Thiếu tệp')}</span></div>
-        <p class="vs-note">Kéo trên khung xem trước để đặt vị trí lớp phủ.</p>
+        
         ${this.slider('w','Kích thước',Math.round(o.w*100),10,100,1,'%','data-ovslider')}
         ${this.slider('x','Ngang',Math.round(o.x*100),0,100,1,'%','data-ovslider')}
         ${this.slider('y','Dọc',Math.round(o.y*100),0,100,1,'%','data-ovslider')}
@@ -525,7 +522,7 @@ class VideoStudio {
         ${this.slider('angle','Xoay',Math.round(o.angle||0),-180,180,1,'°','data-ovslider')}
         ${this.slider('opacity','Độ đậm',Math.round((o.opacity??1)*100),10,100,1,'%','data-ovslider')}
         <label class="vs-field">Hiệu ứng<select data-ov="anim">${Object.entries(stickerAnims).map(([k,l])=>`<option value="${k}" ${o.anim===k?'selected':''}>${l}</option>`).join('')}</select></label>
-        ${times}<p class="vs-note">Kéo trên khung xem trước để đặt vị trí.</p>
+        ${times}
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     }
     if(mode==='edit'){
@@ -541,9 +538,9 @@ class VideoStudio {
         <button type="button" class="vs-btn" data-act="addDoodle">✎ + Vẽ tay</button><button type="button" class="vs-btn" data-act="addOutro">◯ + Khung kết thúc</button></div>
       <h4 class="vs-h4">Lớp phủ & lớp điều chỉnh</h4>
       <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="pickPip">⧉ + Lớp phủ video/ảnh</button><button type="button" class="vs-btn" data-act="addAdjust">☀ + Lớp điều chỉnh</button></div>
-      <p class="vs-note">Lớp phủ: chồng thêm một video hoặc ảnh lên video chính (khung trong khung). Hoặc ở mục Media, bấm nút ⧉ trên ô tệp.</p>
+      
       <div class="vs-sticker-grid">${Object.entries(builtinStickers).map(([k,l])=>`<button type="button" data-builtin="${k}" title="Thêm sticker ${l}"><img alt="" src="${builtinCanvas(k).toDataURL()}"><span>${l}</span></button>`).join('')}</div>
-      ${p.overlays.length?`<h4 class="vs-h4">Lớp trong video</h4><ul class="vs-list">${list}</ul>`:'<p class="vs-note">Chưa có lớp nào. Lớp nằm trên video, dưới chữ.</p>'}`;
+      ${p.overlays.length?`<h4 class="vs-h4">Lớp trong video</h4><ul class="vs-list">${list}</ul>`:'<p class="vs-note">Chưa có lớp nào.</p>'}`;
   }
   addAdjust(){
     const total=duration(this.project); if(!total) return this.toast('Thêm clip vào timeline trước.','warn');
@@ -598,7 +595,7 @@ class VideoStudio {
   }
   panelTransition(c){
     const i=this.project.clips.indexOf(c);
-    if(i<=0) return '<p class="vs-note">Clip đầu tiên không có chuyển cảnh vào. Chọn clip thứ hai trở đi để thêm chuyển cảnh.</p>';
+    if(i<=0) return '<p class="vs-note">Clip đầu tiên không có chuyển cảnh vào.</p>';
     const tr=c.transition||{type:'none',dur:.6};
     return `<h4 class="vs-h4" id="vsTransHead">Chuyển cảnh từ clip trước</h4>
       <div class="vs-trans-grid">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" data-trans="${k}" aria-pressed="${tr.type===k}">${l}</button>`).join('')}</div>
@@ -623,19 +620,19 @@ class VideoStudio {
         <button type="button" class="vs-icon" data-act="keyNext" title="Keyframe sau" aria-label="Keyframe sau" ${keys.length?'':'disabled'}>◆▶</button>
         ${keys.length?'<button type="button" class="vs-btn sm danger" data-act="keyClear">Xóa mọi keyframe</button>':''}
       </div>
-      <p class="vs-note">${keys.length?`${keys.length} keyframe. Kéo thanh trượt khi playhead ở vị trí khác sẽ tự tạo keyframe mới.`:'Bấm một kiểu chuyển động có sẵn, hoặc đặt playhead rồi thêm keyframe để tự tạo chuyển động.'}</p>`;
+      ${keys.length?`<p class="vs-note">${keys.length} keyframe</p>`:''}`;
   }
   panelCanvas(){
     const p=this.project;
     return `<h4 class="vs-h4">Thời lượng mục tiêu</h4>
-      <label class="vs-field">Đánh dấu trên timeline (không tự cắt)<select id="vsTarget">
+      <label class="vs-field">Đánh dấu trên timeline<select id="vsTarget">
         ${[['','Không đặt'],[9,'9 giây'],[10,'10 giây'],[15,'15 giây'],[30,'30 giây'],[60,'60 giây']].map(([v,l])=>`<option value="${v}" ${String(p.targetDuration??'')===String(v)?'selected':''}>${l}</option>`).join('')}</select></label>
       ${p.targetDuration&&duration(p)>p.targetDuration+.01?`<p class="vs-note warn">Video dài ${fmt(duration(p))}, vượt mục tiêu ${(duration(p)-p.targetDuration).toFixed(1)} giây.</p>`:''}`;
   }
   // opts.tab: one group only (Điều chỉnh library, everything visible); without it every group (inspector).
   panelColor(opts={}){
     const c=opts.target||this.colorTargetFor();
-    if(!c) return '<p class="vs-hint">Thêm clip vào timeline để chỉnh màu.</p>';
+    if(!c) return '<p class="vs-hint">Chưa có clip.</p>';
     this.colorClip=c.id;
     const tab=opts.tab, all=!!tab, show=k=>!tab||tab===k, adv=all?'':'data-adv', isLayer=c.kind==='adjust';
     const col=c.color, eff=effectiveSettings(col,this.presets), preset=this.presets.find(p=>p.id===col.presetId);
@@ -664,7 +661,7 @@ class VideoStudio {
         <h4 class="vs-h4">Đường cong (Curves)</h4>
         <div class="vs-seg" role="group" aria-label="Kênh">${[['master','RGB'],['r','Đỏ'],['g','Lục'],['b','Lam']].map(([k,l])=>`<button type="button" data-curve-ch="${k}" aria-pressed="${k===this.curveCh}">${l}</button>`).join('')}</div>
         <canvas id="vsCurve" width="256" height="256" class="vs-curve" aria-label="Đường cong màu: chấm để thêm điểm, kéo để chỉnh, nhấp đúp để xóa điểm"></canvas>
-        <p class="vs-note">Chấm để thêm điểm, kéo để chỉnh, nhấp đúp vào điểm để xóa.</p>
+        
         <button type="button" class="vs-btn sm" data-act="resetCurve">Đặt lại đường cong</button>
       </div>`:''}
       <h4 class="vs-h4">Dùng lại thiết lập</h4>
@@ -695,7 +692,7 @@ class VideoStudio {
       ${this.slider('y','Vị trí dọc',Math.round(t.y*100),0,100,1,'%','data-textslider')}
       <div class="vs-row2"><label>Màu chữ<input type="color" data-text="color" value="${t.color||'#ffffff'}" ${t.gradient?'disabled title="Mẫu ánh kim dùng màu vàng kim"':''}></label>
         ${usesAccent.has(t.anim)?`<label>Màu nhấn<input type="color" data-text="accent" value="${t.accent||'#FFD166'}"></label>`:'<span></span>'}</div>
-      <p class="vs-note">Kéo chữ trực tiếp trên khung xem trước để đổi chỗ.${t.anim==='marquee'?' Chữ chạy hết một lượt trong đúng thời lượng: muốn chạy chậm hơn thì kéo dài đoạn chữ trên timeline.':''}</p>
+      
       ${t.behind?this.behindHint(t):''}
       <details class="vs-adv-box"><summary>Tùy chỉnh thêm</summary>
         <div class="vs-row2"><label>Phông<select data-text="font">${Object.entries(fontNames).map(([k,l])=>`<option value="${k}" ${t.font===k?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -713,17 +710,17 @@ class VideoStudio {
       :'';
     if(mode==='edit') return `<h3 class="vs-h">Chữ</h3>${editor}`;
     return `<h3 class="vs-h">Chữ & hiệu ứng</h3>
-      <p class="vs-sub">Bấm một mẫu: chữ được thêm tại playhead và tự phát thử. Gõ nội dung ở bảng bên phải.</p>
+      
       ${grid}${p.texts.length?`<h4 class="vs-h4">Chữ trong video</h4><ul class="vs-list">${list}</ul>`:''}`;
   }
   panelAudio(mode='lib'){
     const p=this.project, a=this.sel?.type==='audio'?this.find():null, m=a&&this.media.get(a.mediaId);
     if(mode==='lib') return `<div class="vs-lib-head"><h3 class="vs-h">Âm thanh</h3><button type="button" class="vs-btn primary sm" data-act="importFiles">+ Nhập nhạc</button></div>
-      <label class="vs-check"><input type="checkbox" id="vsOrig" ${p.originalAudio?'checked':''}> Giữ tiếng gốc của clip (tiếng giấy, kéo, cành…)</label>
+      <label class="vs-check"><input type="checkbox" id="vsOrig" ${p.originalAudio?'checked':''}> Giữ tiếng gốc của clip</label>
       <h4 class="vs-h4">Tệp âm thanh</h4><ul class="vs-tiles">${this.mediaItems(x=>x?.type==='audio')}</ul>
       <h4 class="vs-h4">Nhạc trên timeline</h4>
       <ul class="vs-list">${p.audio.map(x=>`<li><button type="button" data-select-audio="${esc(x.id)}" aria-pressed="${x.id===a?.id}">♪ ${esc(this.media.get(x.mediaId)?.name||'?')} <small>từ ${fmt(x.start)}</small></button></li>`).join('')||'<li class="vs-empty">Chưa có nhạc nền.</li>'}</ul>
-      <p class="vs-note">Chỉ dùng âm thanh bạn có quyền sử dụng.</p>`;
+      `;
     return `<h3 class="vs-h">Âm thanh</h3>
       ${a?`<h4 class="vs-h4">${esc(m?.name||'')}</h4>
         <div class="vs-row2"><label>Bắt đầu trên timeline (giây)<input type="number" data-audio="start" step="0.1" min="0" value="${a.start.toFixed(2)}"></label>
@@ -753,7 +750,7 @@ class VideoStudio {
       ${job?`<div class="vs-progress" role="status"><div class="bar"><span style="width:${Math.round(job.frac*100)}%"></span></div><p>${esc(job.label)} · ${Math.round(job.frac*100)}%</p>
           <button type="button" class="vs-btn" data-act="cancelExport">Hủy</button></div>`
         :`<button type="button" class="vs-btn primary big" data-act="export" ${!p.clips.length||missing?'disabled':''}>Xuất MP4</button>`}
-      <p class="vs-note">Giữ tab này mở khi đang xuất. Tệp được dựng trên máy bạn, không tải lên máy chủ.</p>
+      <p class="vs-note">Giữ tab này mở khi đang xuất.</p>
       ${r?`<div class="vs-result"><video src="${r.url}" controls playsinline></video>
         <p>${r.info.width}×${r.info.height} · ${r.info.fps} fps · ${fmt(r.info.duration)} · ${fmtSize(r.size)} · H.264${r.info.audioCodec?' + '+(r.info.audioCodec==='aac'?'AAC':'Opus'):' · không có tiếng'}</p>
         <a class="vs-btn primary" href="${r.url}" download="${esc(r.name)}">Tải video</a></div>`:''}
@@ -1559,9 +1556,8 @@ const TEMPLATE=`<div class="vs" data-mode="quick">
       <button type="button" class="vs-tool" id="vsDeleteBtn" title="Xóa mục đang chọn (Del)">✕<span>Xóa</span></button>
       <button type="button" class="vs-tool" data-act="tlDup" title="Nhân bản mục đang chọn">⧉<span>Nhân bản</span></button>
       <button type="button" class="vs-tool" data-act="tlFreeze" title="Đóng băng khung tại playhead">❄<span>Đóng băng</span></button>
-      <button type="button" class="vs-tool snap" id="vsSnapBtn" aria-pressed="true">🧲<span>Hút dính</span></button>
-      <span class="vs-tl-help">Kéo mép để cắt (xem khung ngay) · S tách · Q/W cắt trái/phải · ↑↓ nhảy điểm nối · Ctrl+cuộn thu phóng</span>
-      <label class="vs-mini">Thu phóng<input type="range" id="vsZoom" min="8" max="400" value="60"></label>
+      <button type="button" class="vs-tool snap" id="vsSnapBtn" aria-pressed="true" title="Hút dính vào điểm nối và đầu phát">🧲<span>Hút dính</span></button>
+      <label class="vs-mini" title="Ctrl + cuộn chuột để thu phóng">Thu phóng<input type="range" id="vsZoom" min="8" max="400" value="60"></label>
       <button type="button" class="vs-btn sm" id="vsFit">Vừa khung</button>
     </div>
     <div id="vsTip" class="vs-tl-tip" hidden></div>

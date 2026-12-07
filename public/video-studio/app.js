@@ -415,7 +415,7 @@ class VideoStudio {
     return `<h3 class="vs-h">Mẫu dựng nhanh</h3>
       
       ${has?'':'<p class="vs-hint">Chưa có clip.</p>'}
-      ${card(1,'Hoa Pastel Douyin','','Màu sáng mềm, đen nâng kiểu matte, trắng không cháy, pastel. Cắt thẳng theo nhịp khoảng 3 giây.',
+      ${card(1,'Hoa Pastel Douyin','','Màu trong, dịu, hơi cổ điển; trắng trung tính không ám vàng. Cắt thẳng theo nhịp khoảng 3 giây.',
         `<button type="button" class="vs-btn primary" data-act="stylePastel" ${has?'':'disabled'}>Áp màu cho mọi clip</button><button type="button" class="vs-btn" data-act="styleTrim3" ${has?'':'disabled'}>Cắt gọn mỗi clip ≤ 3 giây</button>`)}
       ${card(2,'Chuyển cảnh tốc độ mượt','','Clip trước tăng tốc, phóng vào và nhòe; clip sau lao tới rồi chậm lại. Kèm màu pastel.',
         `<button type="button" class="vs-btn primary" data-act="styleRamp" ${has>1?'':'disabled title="Cần ít nhất 2 clip"'}>Áp cho mọi điểm nối</button><button type="button" class="vs-btn" data-template="subtitle">+ Phụ đề gọn</button>`)}

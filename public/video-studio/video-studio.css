@@ -346,3 +346,12 @@
 .vs-tl-scroll{scroll-behavior:auto}
 /* The transition button sits on the top edge of the cut, so the trim handles below it stay reachable. */
 .vs-trans-dot{top:-3px;transform:translate(-50%,0);width:16px;height:16px;font-size:10px;z-index:6;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.vs-sticker-grid.sm img{width:30px;height:30px}
+.vs-sticker-grid button[aria-pressed="true"]{outline:2px solid var(--terra);outline-offset:1px}
+/* Pin each part to its grid row: when the browser-support notice is hidden it leaves the
+   grid, and the editor and timeline used to shift up one row, which squeezed the timeline
+   tracks to zero height. */
+@media (min-width:980px){
+  .vs > .vs-main{grid-row:3}
+  .vs > .vs-timeline{grid-row:4}
+}

@@ -1,6 +1,9 @@
 // Timeline model, frame compositor and preview player.
 // The same compose() draws every preview and every exported frame.
 import { ColorRenderer, effectiveSettings, emptyColor } from './color.js';
+import { uid } from './ids.js';
+import { drawTexts, newText, textAnimations, wrapLines } from './text-fx.js';
+export { uid, drawTexts, newText, textAnimations, wrapLines };
 
 export const ratios = {'9:16':[9,16],'4:5':[4,5],'1:1':[1,1],'16:9':[16,9]};
 export function outputSize(ratio, shortSide){
@@ -8,7 +11,6 @@ export function outputSize(ratio, shortSide){
   const even=v=>Math.max(2,Math.round(v/2)*2);
   return a<=b ? [even(shortSide), even(shortSide*b/a)] : [even(shortSide*a/b), even(shortSide)];
 }
-export const uid = p => p+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);
 
 export function newProject(name='Video mới'){
   const now=new Date().toISOString();
@@ -51,53 +53,6 @@ export function splitClip(project, clipId, t){
   c.fadeOut=0; b.fadeIn=0;
   project.clips.splice(i+1,0,b); return b.id;
 }
-
-const fonts = { inter:"'Inter', Arial, sans-serif", serif:"'Playfair Display', Georgia, serif", system:"Arial, Helvetica, sans-serif" };
-export const textAnimations = {none:'Không', fade:'Hiện dần', rise:'Trượt lên'};
-export function newText(t0=0){
-  return { id:uid('t'), text:'Nhập nội dung', start:t0, end:t0+3, x:.5, y:.82, size:.045, font:'inter', weight:600,
-    color:'#ffffff', bg:'', outline:false, shadow:true, align:'center', anim:'fade' };
-}
-export function drawTexts(ctx,W,H,texts,t){
-  for(const x of texts){
-    if(t<x.start||t>=x.end||!x.text?.trim()) continue;
-    const age=t-x.start, left=x.end-t, k=Math.min(1,age/.35,left/.35);
-    let alpha=1, dy=0;
-    if(x.anim==='fade') alpha=Math.max(0,k);
-    if(x.anim==='rise'){ alpha=Math.max(0,k); dy=(1-Math.max(0,Math.min(1,age/.35)))*H*.03; }
-    const px=Math.round(x.size*H);
-    ctx.save(); ctx.globalAlpha=alpha;
-    ctx.font=`${x.weight||600} ${px}px ${fonts[x.font]||fonts.inter}`; ctx.textAlign=x.align||'center'; ctx.textBaseline='middle';
-    const room=x.align==='left'?1-x.x:x.align==='right'?x.x:2*Math.min(x.x,1-x.x), maxW=Math.max(.3,Math.min(.92,room*.96))*W, lines=wrapLines(ctx,String(x.text),maxW), lh=px*1.25, total=lh*lines.length;
-    const cx=x.x*W, cy=x.y*H+dy-total/2+lh/2;
-    lines.forEach((line,i)=>{
-      const y=cy+i*lh, w=ctx.measureText(line).width;
-      if(x.bg){ const pad=px*.35, bx=x.align==='left'?cx:x.align==='right'?cx-w:cx-w/2;
-        ctx.fillStyle=x.bg; roundRect(ctx,bx-pad,y-lh/2,w+pad*2,lh,px*.2); ctx.fill(); }
-      if(x.shadow){ ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=px*.18; ctx.shadowOffsetY=px*.05; }
-      if(x.outline){ ctx.lineWidth=Math.max(2,px*.12); ctx.strokeStyle='rgba(0,0,0,.85)'; ctx.lineJoin='round'; ctx.strokeText(line,cx,y); }
-      ctx.fillStyle=x.color||'#fff'; ctx.fillText(line,cx,y); ctx.shadowColor='transparent';
-    });
-    ctx.restore();
-  }
-}
-// Word wrap that keeps Vietnamese words whole and breaks only over-long words.
-export function wrapLines(ctx,text,maxW){
-  const out=[];
-  for(const para of text.split('\n')){
-    let line='';
-    for(const word of para.split(/\s+/).filter(Boolean)){
-      const next=line?line+' '+word:word;
-      if(ctx.measureText(next).width<=maxW){ line=next; continue; }
-      if(line) out.push(line);
-      if(ctx.measureText(word).width<=maxW){ line=word; continue; }
-      let part=''; for(const ch of word){ if(ctx.measureText(part+ch).width>maxW&&part){ out.push(part); part=ch; } else part+=ch; } line=part;
-    }
-    out.push(line);
-  }
-  return out;
-}
-function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 
 export class Compositor {
   constructor(){ this.color=new ColorRenderer(); this.presets=null; this.small=document.createElement('canvas'); }

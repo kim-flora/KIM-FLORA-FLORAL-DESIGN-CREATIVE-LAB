@@ -152,3 +152,22 @@
   .vs-canvas-wrap{height:52vh}
   .vs-tl-help{display:none}
 }
+
+/* Text templates: each button hints at its look */
+.vs-tpl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0 4px}
+.vs-tpl{height:52px;border-radius:8px;border:1px solid var(--line);background:#26332d;color:#fff;font-size:12px;font-weight:700;cursor:pointer;padding:4px;line-height:1.15;overflow:hidden;transition:transform .12s}
+.vs-tpl:hover{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.15)}
+.vs-tpl:active{transform:scale(.97)}
+.tpl-title-lux,.tpl-blur-in{font-family:'Playfair Display',Georgia,serif;font-weight:600;letter-spacing:.04em}
+.tpl-word-pop{color:#FFD166;-webkit-text-stroke:.5px #000;font-weight:800}
+.tpl-marquee{background:linear-gradient(#26332d 30%,#A65A42 30% 70%,#26332d 70%)}
+.tpl-typewriter{font-family:ui-monospace,monospace;font-weight:500}
+.tpl-karaoke{color:#FFD166;-webkit-text-stroke:.4px #000}
+.tpl-gold{font-family:'Playfair Display',serif;color:#E8C46A;background:#1d2420}
+.tpl-neon{color:#fff;text-shadow:0 0 6px #FF4FA3,0 0 12px #FF4FA3;background:#1b1620}
+.tpl-wave{color:#FFE4EC;font-style:italic}
+.tpl-sale{background:#E5484D}
+.tpl-slide{text-align:left;padding-left:10px}
+.tpl-subtitle{background:#26332d;font-weight:500;font-size:11.5px}
+.vs-adv-box{margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.vs-adv-box summary{cursor:pointer;font-size:12px;font-weight:600;color:var(--muted)}

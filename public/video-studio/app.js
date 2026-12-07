@@ -1,6 +1,7 @@
 // Kim Flora Video Studio — editor UI. Loaded on demand when the tab opens.
 import * as Store from './store.js';
-import { Compositor, Player, newProject, newClip, newText, segments, duration, clipLength, splitClip, uid, outputSize, textAnimations, sourceTime } from './engine.js';
+import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime } from './engine.js';
+import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames } from './text-fx.js';
 import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys } from './color.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
@@ -322,25 +323,35 @@ class VideoStudio {
   }
   panelText(){
     const p=this.project, t=this.sel?.type==='text'?this.find():null;
+    const grid=`<div class="vs-tpl-grid">${textTemplates.map(x=>`<button type="button" class="vs-tpl tpl-${x.id}" data-template="${x.id}" title="Bấm để thêm chữ “${esc(x.name)}” tại playhead">${esc(x.name)}</button>`).join('')}</div>`;
     const list=p.texts.map(x=>`<li><button type="button" data-select-text="${esc(x.id)}" aria-pressed="${x.id===t?.id}">${esc(x.text.slice(0,40)||'(trống)')} <small>${fmt(x.start)}–${fmt(x.end)}</small></button></li>`).join('');
-    const editor=t?`<label class="vs-field">Nội dung<textarea data-text="text" rows="3">${esc(t.text)}</textarea></label>
+    const editor=t?`<h4 class="vs-h4">Sửa chữ đang chọn</h4>
+      <label class="vs-field">Nội dung<textarea data-text="text" rows="2" id="vsTextInput">${esc(t.text)}</textarea></label>
+      <div class="vs-row2"><label>Hiệu ứng<select data-text="anim">${Object.entries(textAnimations).map(([k,l])=>`<option value="${k}" ${t.anim===k?'selected':''}>${l}</option>`).join('')}</select></label>
+        <label>Đổi kiểu mẫu<select data-text="template"><option value="">— giữ nguyên —</option>${textTemplates.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label></div>
       <div class="vs-row2"><label>Bắt đầu (giây)<input type="number" data-text="start" step="0.1" min="0" value="${t.start.toFixed(2)}"></label>
-      <label>Kết thúc (giây)<input type="number" data-text="end" step="0.1" min="0" value="${t.end.toFixed(2)}"></label></div>
-      <div class="vs-row2"><label>Phông<select data-text="font"><option value="inter" ${t.font==='inter'?'selected':''}>Inter (hiện đại)</option><option value="serif" ${t.font==='serif'?'selected':''}>Playfair (sang trọng)</option><option value="system" ${t.font==='system'?'selected':''}>Arial</option></select></label>
-      <label>Độ đậm<select data-text="weight">${[[400,'Thường'],[600,'Đậm vừa'],[700,'Đậm']].map(([v,l])=>`<option value="${v}" ${+t.weight===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
+        <label>Kết thúc (giây)<input type="number" data-text="end" step="0.1" min="0" value="${t.end.toFixed(2)}"></label></div>
       ${this.slider('size','Cỡ chữ',Math.round(t.size*1000)/10,2,12,.1,'%','data-textslider')}
-      <div class="vs-row2"><label>Màu chữ<input type="color" data-text="color" value="${t.color}"></label>
-      <label>Nền chữ<span class="vs-inline"><input type="checkbox" data-text="bgOn" ${t.bg?'checked':''}><input type="color" data-text="bg" value="${t.bg?t.bg.slice(0,7):'#1a2621'}"></span></label></div>
-      <label class="vs-check"><input type="checkbox" data-text="outline" ${t.outline?'checked':''}> Viền chữ</label>
-      <label class="vs-check"><input type="checkbox" data-text="shadow" ${t.shadow?'checked':''}> Đổ bóng</label>
-      <div class="vs-seg" role="group" aria-label="Căn chữ">${[['left','Trái'],['center','Giữa'],['right','Phải']].map(([v,l])=>`<button type="button" data-text-align="${v}" aria-pressed="${t.align===v}">${l}</button>`).join('')}</div>
-      ${this.slider('x','Vị trí ngang',Math.round(t.x*100),0,100,1,'%','data-textslider')}
       ${this.slider('y','Vị trí dọc',Math.round(t.y*100),0,100,1,'%','data-textslider')}
-      <p class="vs-note">Có thể kéo chữ trực tiếp trên khung xem trước.</p>
-      <label class="vs-field">Hiệu ứng<select data-text="anim">${Object.entries(textAnimations).map(([k,l])=>`<option value="${k}" ${t.anim===k?'selected':''}>${l}</option>`).join('')}</select></label>
-      <button type="button" class="vs-btn danger" data-act="deleteText">Xóa chữ này</button>`:'<p class="vs-hint">Chọn một dòng chữ để sửa, hoặc thêm chữ mới tại playhead. Video không cần chữ thì bỏ qua mục này.</p>';
-    return `<h3 class="vs-h">Chữ & tiêu đề</h3><button type="button" class="vs-btn primary" data-act="addText">+ Thêm chữ tại playhead</button>
-      <ul class="vs-list">${list}</ul>${editor}`;
+      <div class="vs-row2"><label>Màu chữ<input type="color" data-text="color" value="${t.color||'#ffffff'}" ${t.gradient?'disabled title="Mẫu ánh kim dùng màu vàng kim"':''}></label>
+        ${usesAccent.has(t.anim)?`<label>Màu nhấn<input type="color" data-text="accent" value="${t.accent||'#FFD166'}"></label>`:'<span></span>'}</div>
+      <p class="vs-note">Kéo chữ trực tiếp trên khung xem trước để đổi chỗ.${t.anim==='marquee'?' Chữ chạy hết một lượt trong đúng thời lượng: muốn chạy chậm hơn thì kéo dài đoạn chữ trên timeline.':''}</p>
+      <details class="vs-adv-box"><summary>Tùy chỉnh thêm</summary>
+        <div class="vs-row2"><label>Phông<select data-text="font">${Object.entries(fontNames).map(([k,l])=>`<option value="${k}" ${t.font===k?'selected':''}>${l}</option>`).join('')}</select></label>
+        <label>Độ đậm<select data-text="weight">${[[400,'Thường'],[500,'Vừa'],[600,'Đậm vừa'],[700,'Đậm'],[800,'Rất đậm']].map(([v,l])=>`<option value="${v}" ${+t.weight===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
+        <div class="vs-row2"><label>Nền khung chữ<span class="vs-inline"><input type="checkbox" data-text="bgOn" ${t.bg?'checked':''}><input type="color" data-text="bg" value="${t.bg?t.bg.slice(0,7):'#1a2621'}"></span></label>
+        <label>Dải nền ngang<span class="vs-inline"><input type="checkbox" data-text="bandOn" ${t.band?'checked':''}><input type="color" data-text="band" value="${t.band?t.band.slice(0,7):'#a65a42'}"></span></label></div>
+        <label class="vs-check"><input type="checkbox" data-text="outline" ${t.outline?'checked':''}> Viền chữ</label>
+        <label class="vs-check"><input type="checkbox" data-text="shadow" ${t.shadow?'checked':''}> Đổ bóng</label>
+        <div class="vs-seg" role="group" aria-label="Căn chữ">${[['left','Trái'],['center','Giữa'],['right','Phải']].map(([v,l])=>`<button type="button" data-text-align="${v}" aria-pressed="${t.align===v}">${l}</button>`).join('')}</div>
+        ${this.slider('x','Vị trí ngang',Math.round(t.x*100),0,100,1,'%','data-textslider')}
+        ${this.slider('spacing','Giãn chữ',Math.round((t.spacing||0)*100),0,30,1,'','data-textslider')}
+      </details>
+      <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewText">▶ Xem lại hiệu ứng</button><button type="button" class="vs-btn" data-act="dupText">Nhân bản</button><button type="button" class="vs-btn danger" data-act="deleteText">Xóa chữ này</button></div>`
+      :'';
+    return `<h3 class="vs-h">Chữ & hiệu ứng</h3>
+      <p class="vs-sub">Bấm một mẫu: chữ được thêm tại playhead và tự phát thử. Sau đó chỉ cần gõ nội dung.</p>
+      ${grid}${p.texts.length?`<h4 class="vs-h4">Chữ trong video</h4><ul class="vs-list">${list}</ul>`:''}${editor}`;
   }
   panelAudio(){
     const p=this.project, a=this.sel?.type==='audio'?this.find():null, m=a&&this.media.get(a.mediaId);
@@ -500,6 +511,7 @@ class VideoStudio {
       if(b.dataset.hsl){ this.hslKey=b.dataset.hsl; return this.renderInspector(); }
       if(b.dataset.curveCh){ this.curveCh=b.dataset.curveCh; return this.renderInspector(); }
       if(b.dataset.geoFit){ return this.editClip(c=>c.geo.fit=b.dataset.geoFit); }
+      if(b.dataset.template){ return this.addTextTemplate(b.dataset.template); }
       if(b.dataset.textAlign){ return this.change(()=>this.find().align=b.dataset.textAlign); }
       if(b.dataset.selectText){ this.sel={type:'text',id:b.dataset.selectText}; const t=this.find(); this.player.seek(t.start+.01); return this.renderAll(); }
       if(b.dataset.selectAudio){ this.sel={type:'audio',id:b.dataset.selectAudio}; return this.renderAll(); }
@@ -537,10 +549,12 @@ class VideoStudio {
     }
     const tx=this.sel?.type==='text'?this.find():null;
     if(tx){
-      if(t.closest('[data-textslider]')){ tx[k]=k==='size'?v/100:v/100; return; }
+      if(t.closest('[data-textslider]')){ tx[k]=v/100; return; }
       const f=t.dataset.text; if(!f) return;
       if(f==='start') tx.start=Math.max(0,Math.min(v,tx.end-.1)); else if(f==='end') tx.end=Math.max(tx.start+.1,v);
       else if(f==='bgOn') tx.bg=v?($('[data-text="bg"]',this.root).value+'cc'):''; else if(f==='bg'){ if(tx.bg) tx.bg=v+'cc'; }
+      else if(f==='bandOn') tx.band=v?($('[data-text="band"]',this.root).value+'e6'):''; else if(f==='band'){ if(tx.band) tx.band=v+'e6'; }
+      else if(f==='template'){ if(v){ applyTemplate(tx,v); if(!live) setTimeout(()=>{ this.player.seek(tx.start); this.player.play(); }); } }
       else if(f==='weight') tx.weight=+v; else tx[f]=v;
       if(!live&&f==='text') this.renderTimeline();
       return;
@@ -589,7 +603,9 @@ class VideoStudio {
         const eff=effectiveSettings(t.color,this.presets);
         this.change(()=>p.clips.forEach(x=>{ if(x.color.presetId===id){ const e=effectiveSettings(x.color,this.presets); x.color={presetId:null,intensity:100,adj:{...e,curves:x.color.adj.curves}}; } }));
         await Store.deletePreset(id); this.customPresets=this.customPresets.filter(x=>x.id!==id); this.compositor.presets=this.presets; void eff; return this.renderInspector(); }
-      case 'addText': { const t=newText(this.player.t); this.change(p=>p.texts.push(t)); this.sel={type:'text',id:t.id}; this.renderAll(); return; }
+      case 'addText': return this.addTextTemplate('subtitle');
+      case 'previewText': { const t=this.find(); if(t){ this.player.pause(); this.player.seek(t.start); this.player.play(); } return; }
+      case 'dupText': { const t=this.find(); if(!t) return; const d={...structuredClone(t),id:uid('t')}; const len=t.end-t.start; d.start=t.end; d.end=t.end+len; this.change(p=>p.texts.push(d)); this.sel={type:'text',id:d.id}; this.renderAll(); return; }
       case 'deleteText': case 'deleteAudio': return this.deleteSelected();
       case 'export': return this.runExport();
       case 'cancelExport': this.exportJob?.ctrl.abort(); return;
@@ -638,6 +654,15 @@ class VideoStudio {
       this.picking=false; this.canvas.classList.remove('picking'); this.sel={type:'clip',id:c.id}; this.renderAll();
       this.toast(`Cân trắng: nhiệt độ ${Math.round(temp)}, tint ${Math.round(tint)}.`);
     });
+  }
+  addTextTemplate(id){
+    if(!this.project.clips.length){ this.toast('Hãy thêm clip trước, rồi thêm chữ lên video.','warn'); }
+    const total=duration(this.project), at=total>0?Math.min(this.player.t,Math.max(0,total-.5)):this.player.t;
+    const t=newText(at,id); if(total>0&&t.end>total) t.end=Math.max(t.start+1,total);
+    this.change(p=>p.texts.push(t)); this.sel={type:'text',id:t.id}; this.tab='text'; this.renderAll();
+    // Show the effect straight away, then let the user type.
+    this.player.pause(); this.player.seek(t.start); this.player.play();
+    const box=$('#vsTextInput',this.root); if(box){ box.focus(); box.select(); }
   }
   async savePreset(){
     const t=this.colorTarget(); if(!t) return;

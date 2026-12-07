@@ -44,6 +44,7 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 | Mask vùng (da tay, hoa, nền), tracking | CHƯA LÀM | Ngoài phạm vi bản lõi đã chốt. |
 | Waveform, histogram | CHƯA LÀM | |
 | Chữ tiếng Việt: phông, cỡ, màu, nền, viền, bóng, căn, vị trí, kéo trên khung, hiệu ứng hiện dần/trượt lên, tự xuống dòng | DONE | |
+| 12 mẫu chữ động bấm-là-thêm (Tiêu đề sang, Nảy từng từ, Chữ chạy ngang, Gõ chữ, Karaoke, Ánh kim, Neon, Sóng chữ, Giá/ưu đãi, Trượt vào, Hiện từ mờ, Phụ đề gọn); đổi hiệu ứng/mẫu cho chữ đã có; màu nhấn, dải nền, giãn chữ | DONE | Thêm mẫu thì tự phát thử và đặt con trỏ vào ô nội dung. Đã kiểm qua giao diện và xuất video (đợt chữ 07/12). |
 | Phụ đề SRT/VTT, che chữ gốc | CHƯA LÀM | |
 | Tiếng gốc bật/tắt, âm lượng clip; nhạc nền: vị trí, đoạn dùng, âm lượng, to/nhỏ dần | DONE | Chưa có ducking, giảm ồn. |
 | Xuất MP4 H.264 720p/1080p, 24/25/30/60 fps, 3 mức chất lượng, có tiến độ và nút hủy, kiểm phát được trước khi cho tải | DONE (1080p30, 720p30) / CHƯA KIỂM (60 fps, 24/25 fps) | Âm thanh AAC nếu trình duyệt mã hóa được, nếu không thì Opus (có thông báo). |

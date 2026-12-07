@@ -350,7 +350,7 @@
 .vs-keys-box>summary{cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);list-style-position:inside}
 .vs-keys-box[open]>summary{margin-bottom:4px}
 .vs-tl-bar>label.vs-mini{margin-left:auto}
-.vs-sticker-grid.sm img{width:30px;height:30px}
+.vs-sticker-grid.sm img{width:36px;height:36px}
 .vs-sticker-grid button[aria-pressed="true"]{outline:2px solid var(--terra);outline-offset:1px}
 /* Pin each part to its grid row: when the browser-support notice is hidden it leaves the
    grid, and the editor and timeline used to shift up one row, which squeezed the timeline
@@ -359,3 +359,10 @@
   .vs > .vs-main{grid-row:3}
   .vs > .vs-timeline{grid-row:4}
 }
+/* Sticker library: group filter + headings; lighter tiles so the cute colours read well */
+.vs-h5{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:10px 0 2px}
+.vs-sticker-grid button{background:#F4EFE8;color:var(--ink);border-color:var(--line)}
+.vs-sticker-grid button:hover{background:#fff;border-color:var(--terra)}
+.vs-sticker-grid button span{font-size:10.5px;line-height:1.15;text-align:center}
+.vs-chips button[data-sticker-group]{font-size:11.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.vs-chips button[data-sticker-group][aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}

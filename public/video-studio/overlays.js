@@ -2,6 +2,7 @@
 // wheel (CapCut "旋转图标" technique) and image stickers / logos.
 import { uid } from './ids.js';
 import { emptyColor } from './color.js';
+import { stickerList, stickerGroups, stickerCanvas } from './stickers.js';
 
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const easeOut=v=>1-(1-v)**3;
@@ -60,10 +61,15 @@ export class Assets {
 export const overlayMedia = overlays => (overlays||[]).flatMap(o=>o.kind==='wheel'?o.icons:o.kind==='image'||(o.kind==='pip'&&o.isImage)?[o.mediaId]:[]).filter(Boolean);
 
 // ---- built-in hand-drawn stickers (original vector drawings, no third-party art) ----
-export const builtinStickers = { flower:'Hoa 5 cánh', tulip:'Tulip', leaf:'Lá', heart:'Tim', star:'Sao lấp lánh', cloud:'Mây', sun:'Mặt trời', plane:'Máy bay giấy' };
+const firstSet = { flower:['Hoa 5 cánh','flowers'], tulip:['Tulip','flowers'], leaf:['Lá','flowers'], heart:['Tim','love'], star:['Sao lấp lánh','love'], cloud:['Mây','cute'], sun:['Mặt trời','cute'], plane:['Máy bay giấy','cute'] };
+const allStickers = { ...firstSet, ...stickerList };
+export const builtinStickers = Object.fromEntries(Object.entries(allStickers).map(([k,[l]])=>[k,l]));
+// [groupId, label, [ids]] for the sticker library and picker.
+export const builtinGroups = stickerGroups.map(([g,l])=>[g,l,Object.keys(allStickers).filter(k=>allStickers[k][1]===g)]);
 const stickerCache=new Map();
 export function builtinCanvas(name){
   if(stickerCache.has(name)) return stickerCache.get(name);
+  if(!(name in firstSet)){ const c=stickerCanvas(name); if(c){ stickerCache.set(name,c); return c; } }
   const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
   g.lineJoin=g.lineCap='round'; g.translate(128,128);
   const ink=(fill,stroke='#ffffff',w=10)=>{ g.fillStyle=fill; g.fill(); g.lineWidth=w; g.strokeStyle=stroke; g.stroke(); };

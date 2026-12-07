@@ -8,12 +8,16 @@ export const fontNames = { inter:'Inter (hiện đại)', serif:'Playfair (sang 
 export const textAnimations = {
   none:'Đứng yên', fade:'Hiện dần', rise:'Trượt lên nhẹ', typewriter:'Gõ chữ', words:'Nảy từng từ', slide:'Trượt từ trái',
   zoom:'Phóng bật', blur:'Hiện từ mờ', marquee:'Chạy ngang liên tục', karaoke:'Tô màu theo lời', wave:'Sóng chữ',
-  shimmer:'Ánh kim lấp lánh', neon:'Neon phát sáng'
+  shimmer:'Ánh kim lấp lánh', neon:'Neon phát sáng', title2:'Tiêu đề 2 tầng (dòng 1 nhỏ)', flyword:'Chữ bay ánh sáng', slideblur:'Trượt nhòe + gạch chân'
 };
 // Effects that use the accent colour.
-export const usesAccent = new Set(['words','karaoke','wave','neon']);
+export const usesAccent = new Set(['words','karaoke','wave','neon','flyword','slideblur']);
 
 export const textTemplates = [
+  // Cinematic set (modelled on the OpenFilm-style reference): write your own words, the motion stays.
+  {id:'cine-title', name:'Tiêu đề 2 tầng', sample:'Bó hoa dành tặng\nNGƯỜI THƯƠNG', font:'inter', weight:800, size:.07, color:'#1A2621', shadow:false, anim:'title2', y:.2},
+  {id:'cine-fly', name:'Chữ bay ánh sáng', sample:'Mỗi bông hoa là một lời chúc', font:'inter', weight:800, size:.056, color:'#FFF7EC', accent:'#FFC78A', shadow:true, anim:'flyword', y:.45},
+  {id:'cine-slide', name:'Trượt nhòe', sample:'KIM FLORA', font:'inter', weight:800, size:.072, color:'#1A2621', accent:'#A65A42', anim:'slideblur', y:.2, spacing:.02},
   {id:'title-lux', name:'Tiêu đề sang', sample:'Bộ sưu tập mùa đông', font:'serif', weight:600, size:.062, color:'#ffffff', shadow:true, spacing:.04, anim:'rise', y:.2},
   {id:'word-pop', name:'Nảy từng từ', sample:'Hoa tươi mỗi ngày', font:'inter', weight:800, size:.058, color:'#ffffff', accent:'#FFD166', outline:true, anim:'words', y:.74},
   {id:'marquee', name:'Chữ chạy ngang', sample:'Đặt hoa: 09xx xxx xxx · Giao nhanh trong 2 giờ · Kim Flora', font:'inter', weight:700, size:.04, color:'#ffffff', band:'#A65A42e6', anim:'marquee', y:.9, dur:6},
@@ -83,6 +87,7 @@ function drawText(ctx,W,H,x,t){
     drawLine(ctx,x,px,age,line,pos,y); ctx.restore(); return;
   }
 
+  if(anim==='title2'){ drawTitle2(ctx,W,H,x,age,outA,px); ctx.restore(); return; }
   const room=x.align==='left'?1-x.x:x.align==='right'?x.x:2*Math.min(x.x,1-x.x);
   const maxW=Math.max(.3,Math.min(.92,room*.96))*W;
   const lines=wrapLines(ctx,String(x.text),maxW);
@@ -142,6 +147,44 @@ function drawText(ctx,W,H,x,t){
     });
     ctx.restore(); return;
   }
+  if(anim==='flyword'){
+    let wi=0;
+    lines.forEach((l,i)=>{ let off=0;
+      for(const w of l.split(' ')){
+        const appear=.1+wi*.2, k=clamp01((age-appear)/.55); wi++;
+        const ww=ctx.measureText(w).width, sp=ctx.measureText(' ').width;
+        if(k>0){
+          // Each word flies in from the camera: large, blurred and transparent, then lands.
+          const e=easeOut(k), s=1+(1-e)*1.6, wx=startX(i)+off+ww/2, wy=top+i*lh;
+          ctx.save(); ctx.globalAlpha=outA*clamp01(k*1.8);
+          if(e<.98) ctx.filter=`blur(${((1-e)*px*.3).toFixed(1)}px)`;
+          ctx.translate(wx,wy); ctx.scale(s,s); ctx.translate(-wx,-wy);
+          drawLine(ctx,{...x,shadow:true},px,age,w,startX(i)+off,wy);
+          ctx.restore();
+          // A light streak sweeps across the word as it lands.
+          const sweep=clamp01((age-appear-.2)/.5);
+          if(sweep>0&&sweep<1){
+            ctx.save(); ctx.globalAlpha=outA*Math.sin(sweep*Math.PI)*.9; ctx.globalCompositeOperation='lighter';
+            const sx=startX(i)+off-ww*.3+sweep*ww*1.6, g=ctx.createLinearGradient(sx-px*1.2,0,sx+px*1.2,0);
+            const c=x.accent||'#FFC78A'; g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(.5,c); g.addColorStop(1,'rgba(0,0,0,0)');
+            ctx.fillStyle=g; ctx.filter=`blur(${(px*.15).toFixed(1)}px)`; ctx.fillRect(sx-px*1.2,wy-px*.12,px*2.4,px*.24); ctx.restore();
+          }
+        }
+        off+=ww+sp;
+      }
+    });
+    ctx.restore(); return;
+  }
+  if(anim==='slideblur'){
+    const k=clamp01(age/.6), e=1-Math.pow(1-k,4), dxs=-(1-e)*W*.55;
+    // Motion trail while moving, then an accent underline draws in.
+    for(let g=3;g>=1;g--){ if(e>.97) break; ctx.save(); ctx.globalAlpha=outA*.16*(4-g)/3; ctx.translate(dxs-g*W*.05*(1-e),0);
+      lines.forEach((l,i)=>drawLine(ctx,x,px,age,l,startX(i),top+i*lh,true)); ctx.restore(); }
+    ctx.save(); ctx.globalAlpha=outA; ctx.translate(dxs,0); lines.forEach((l,i)=>drawLine(ctx,x,px,age,l,startX(i),top+i*lh)); ctx.restore();
+    const u=clamp01((age-.55)/.45); if(u>0){ const lw=Math.max(...widths), i0=widths.indexOf(lw), ux=startX(i0), uy=top+(lines.length-1)*lh+px*.72;
+      ctx.save(); ctx.globalAlpha=outA; ctx.fillStyle=x.accent||'#A65A42'; ctx.fillRect(ux,uy,lw*easeOut(u),Math.max(2,px*.08)); ctx.restore(); }
+    ctx.restore(); return;
+  }
   if(anim==='wave'){
     lines.forEach((l,i)=>{ let off=0; chars[i].forEach((ch,j)=>{ const yy=top+i*lh+Math.sin(age*5-j*.55)*px*.13;
       drawLine(ctx,x,px,age,ch,startX(i)+off,yy); off+=ctx.measureText(ch).width; }); });
@@ -156,6 +199,29 @@ function drawText(ctx,W,H,x,t){
       drawLine(ctx,{...x,color:x.accent,outline:false,shadow:false},px,age,l,startX(i),top+i*lh,true); ctx.restore(); });
   }
   ctx.restore();
+}
+// Small label line on top, big title below (first line of the text is the label).
+function drawTitle2(ctx,W,H,x,age,outA,px){
+  const [label,...rest]=String(x.text).split('\n'), title=rest.join(' ').trim()||label, hasLabel=rest.length>0;
+  // Shrink the title to fit the frame (it never wraps).
+  ctx.font=`${x.weight||800} ${px}px ${fonts[x.font]||fonts.inter}`; if('letterSpacing' in ctx) ctx.letterSpacing=`${(x.spacing||0)*px}px`;
+  const tw=ctx.measureText(title).width; if(tw>W*.9) px=Math.max(8,Math.floor(px*W*.9/tw));
+  const lpx=Math.round(px*.42), cx=x.x*W, cy=x.y*H, align=x.align||'center';
+  ctx.textAlign=align; ctx.textBaseline='middle';
+  if(hasLabel){
+    const k=easeOut(clamp01(age/.45));
+    ctx.save(); ctx.globalAlpha=outA*k; ctx.font=`500 ${lpx}px ${fonts[x.font]||fonts.inter}`;
+    if('letterSpacing' in ctx) ctx.letterSpacing=`${lpx*.2}px`;
+    ctx.fillStyle=x.color||'#1A2621'; ctx.fillText(label,cx,cy-px*.95-(1-k)*px*.35); ctx.restore();
+  }
+  const k=clamp01((age-.12)/.6), e=easeOut(k), s=1.14-.14*e;
+  ctx.save(); ctx.globalAlpha=outA*clamp01(k*1.6);
+  ctx.font=`${x.weight||800} ${px}px ${fonts[x.font]||fonts.inter}`;
+  if('letterSpacing' in ctx) ctx.letterSpacing=`${(.16*(1-e)+(x.spacing||0))*px}px`;
+  if(e<.98) ctx.filter=`blur(${((1-e)*px*.22).toFixed(1)}px)`;
+  ctx.translate(cx,cy); ctx.scale(s,s); ctx.translate(-cx,-cy);
+  if(x.shadow){ ctx.shadowColor='rgba(0,0,0,.45)'; ctx.shadowBlur=px*.2; }
+  paintStyle(ctx,x,px,age); ctx.fillText(title,cx,cy); ctx.restore();
 }
 function paintStyle(ctx,x,px,age){
   if(x.gradient==='gold'){

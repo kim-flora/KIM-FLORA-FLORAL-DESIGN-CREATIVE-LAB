@@ -2,6 +2,7 @@
 // encodes H.264 with WebCodecs, mixes audio offline and writes a real MP4.
 import { Mp4Muxer } from './mp4-mux.js';
 import { demuxVideo, DecodeReader } from './mp4-demux.js';
+import { Assets, overlayMedia } from './overlays.js';
 import { Compositor, segments, activeSegments, duration, outputSize, sourceTime, audioGainAt } from './engine.js';
 
 const bitrates = { high:1, medium:.65, light:.4 };
@@ -124,6 +125,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m), error:e=>encErr=e});
   venc.configure(vcfg);
   const comp=new Compositor(); comp.presets=presets;
+  const assets=new Assets(getMedia); await assets.preload(overlayMedia(project.overlays)); comp.assets=assets;
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H;
   const ctx=canvas.getContext('2d',{alpha:false});
   const frameDur=1e6/fps, totalFrames=Math.max(1,Math.round(total*fps)), gop=fps*2;
@@ -176,6 +178,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
     for(const r of readers.values()) try{ r.close(); }catch{}
     try{ if(venc.state!=='closed') venc.close(); }catch{}
     trackCache.clear(); // release the demuxed file buffers
+    assets.clear();
   }
 }
 
@@ -184,6 +187,7 @@ export async function captureFrame({project,getMedia,presets,t}){
   const [W,H]=outputSize(project.canvas.ratio, project.export.short);
   const act=activeSegments(project,t); if(!act.length) throw Error('Không có clip tại vị trí này.');
   const comp=new Compositor(); comp.presets=presets;
+  const assets=new Assets(getMedia); await assets.preload(overlayMedia(project.overlays)); comp.assets=assets;
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H; const ctx=canvas.getContext('2d');
   const readers=[], layers=[];
   try{
@@ -194,5 +198,5 @@ export async function captureFrame({project,getMedia,presets,t}){
     }
     comp.compose(ctx,W,H,project,layers,t);
     return await new Promise(r=>canvas.toBlob(r,'image/png'));
-  } finally { readers.forEach(r=>r.close()); }
+  } finally { readers.forEach(r=>r.close()); assets.clear(); }
 }

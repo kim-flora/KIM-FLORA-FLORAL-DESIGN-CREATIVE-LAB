@@ -3,6 +3,7 @@
 import { ColorRenderer, effectiveSettings, emptyColor } from './color.js';
 import { uid } from './ids.js';
 import { drawTexts, newText, textAnimations, wrapLines } from './text-fx.js';
+import { drawOverlays } from './overlays.js';
 export { uid, drawTexts, newText, textAnimations, wrapLines };
 
 export const ratios = {'9:16':[9,16],'4:5':[4,5],'1:1':[1,1],'16:9':[16,9]};
@@ -16,7 +17,7 @@ export function newProject(name='Video mới'){
   const now=new Date().toISOString();
   return { id:uid('vp'), schema:1, rev:0, name, created:now, updated:now,
     canvas:{ratio:'9:16', bg:'black'}, export:{short:1080, fps:30, quality:'high'},
-    targetDuration:null, originalAudio:true, mediaIds:[], clips:[], audio:[], texts:[] };
+    targetDuration:null, originalAudio:true, mediaIds:[], clips:[], audio:[], texts:[], overlays:[] };
 }
 export function newClip(media){
   const isImage=media.type==='image';
@@ -28,7 +29,7 @@ export function newClip(media){
 
 // ---------- transitions ----------
 export const transitions = {
-  none:'Không (cắt thẳng)', crossfade:'Hòa tan', white:'Chớp trắng', black:'Qua màu đen', 'slide-left':'Trượt sang trái',
+  none:'Không (cắt thẳng)', 'speed-ramp':'Tốc độ mượt', crossfade:'Hòa tan', white:'Chớp trắng', black:'Qua màu đen', 'slide-left':'Trượt sang trái',
   'slide-up':'Trượt lên', 'push-left':'Đẩy sang trái', 'wipe-left':'Quét ngang', 'wipe-down':'Quét dọc', 'zoom-in':'Phóng vào',
   'zoom-out':'Thu nhỏ', blur:'Nhòe mờ', circle:'Mở vòng tròn', spin:'Xoáy nhẹ'
 };
@@ -45,8 +46,23 @@ export const clipLength = c => c.kind==='video' ? Math.max(0,(c.out-c.in)/(c.spe
 export function segments(project){
   let t=0, prevLen=0; return project.clips.map((c,i)=>{
     const len=clipLength(c), tr=i?transLen(c,prevLen,len):0, start=Math.max(0,t-tr);
-    const seg={clip:c,index:i,start,end:start+len,trans:tr}; t=seg.end; prevLen=len; return seg;
-  });
+    const seg={clip:c,index:i,start,end:start+len,trans:tr,rampIn:tr&&c.transition?.type==='speed-ramp'?tr:0,rampOut:0}; t=seg.end; prevLen=len; return seg;
+  }).map((s,i,a)=>(s.rampOut=a[i+1]?.rampIn||0,s));
+}
+// Speed-ramp time warp: the outgoing clip accelerates into the cut and the
+// incoming one starts fast and settles. Endpoints are unchanged, so clip
+// content and length stay the same; peak speed is K× at the cut.
+const RAMP_K=3.5;
+function warpLocal(seg,local){
+  const len=seg.end-seg.start, a=seg.rampIn, b=seg.rampOut, K=RAMP_K;
+  if(a>0&&local<a){ const x=Math.max(0,local/a); return a*(x+(K-1)*x*(1-x)**2); }
+  if(b>0&&local>len-b){ const v=Math.min(1,(local-(len-b))/b); return len-b+b*(v-(K-1)*(1-v)*v*v); }
+  return local;
+}
+// Playback rate the preview <video> should use at t (speed × warp slope).
+export function rateAt(seg,t){
+  const l=t-seg.start, d=.01, w=(warpLocal(seg,l+d)-warpLocal(seg,l))/d;
+  return Math.max(.1,Math.min(16,(seg.clip.speed||1)*w));
 }
 export const duration = p => segments(p).reduce((m,s)=>Math.max(m,s.end),0);
 // Up to two clips visible at t (outgoing first). Past the end, the last clip.
@@ -59,7 +75,7 @@ export function segmentAt(project,t){ const a=activeSegments(project,t); return 
 // Source time shown for timeline time t (clamped inside the clip).
 export function sourceTime(seg,t){
   const c=seg.clip; if(c.kind!=='video') return c.in||0;
-  return Math.min(c.out-1/120, Math.max(c.in, c.in+(t-seg.start)*(c.speed||1)));
+  return Math.min(c.out-1/120, Math.max(c.in, c.in+warpLocal(seg,t-seg.start)*(c.speed||1)));
 }
 // Dip-to-black fades set on the clip itself (separate from transitions).
 export function fadeAt(seg,t){
@@ -112,7 +128,7 @@ export const motionPresets = {
 // ---------- compositor ----------
 // layers: [{seg, src, sw, sh, rot}] with the outgoing clip first during a transition.
 export class Compositor {
-  constructor(){ this.color=new ColorRenderer(); this.presets=null; this.small=document.createElement('canvas'); this.bufs=[document.createElement('canvas'),document.createElement('canvas')]; }
+  constructor(){ this.color=new ColorRenderer(); this.presets=null; this.assets=null; this.small=document.createElement('canvas'); this.bufs=[document.createElement('canvas'),document.createElement('canvas')]; }
   drawLayer(ctx,W,H,project,L,t,view){
     const bg=project.canvas.bg||'black';
     ctx.fillStyle=bg==='blur'||bg==='black'?'#000':bg; ctx.fillRect(0,0,W,H);
@@ -138,17 +154,25 @@ export class Compositor {
     else {
       const [A,B]=layers, buf=this.bufs.map(b=>{ if(b.width!==W||b.height!==H){ b.width=W; b.height=H; } return b.getContext('2d'); });
       this.drawLayer(buf[0],W,H,project,A,t,view); this.drawLayer(buf[1],W,H,project,B,t,view);
-      const p=smooth(Math.max(0,Math.min(1,(t-B.seg.start)/B.seg.trans)));
-      blend(ctx,W,H,buf[0].canvas,buf[1].canvas,p,B.seg.clip.transition.type);
+      const q=Math.max(0,Math.min(1,(t-B.seg.start)/B.seg.trans));
+      blend(ctx,W,H,buf[0].canvas,buf[1].canvas,smooth(q),B.seg.clip.transition.type,q);
     }
+    drawOverlays(ctx,W,H,project.overlays,t,this.assets);
     drawTexts(ctx,W,H,project.texts,t);
     ctx.restore();
   }
 }
-function blend(ctx,W,H,a,b,p,type){
+function blend(ctx,W,H,a,b,p,type,q=p){
   const at=(img,x=0,y=0,s=1,alpha=1)=>{ ctx.save(); ctx.globalAlpha=alpha; ctx.translate(W/2+x,H/2+y); ctx.scale(s,s); ctx.drawImage(img,-W/2,-H/2,W,H); ctx.restore(); };
   ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H);
+  // Radial zoom blur: a few progressively larger, fainter copies.
+  const zoom=(img,s,strength,alpha=1)=>{ at(img,0,0,s,alpha); for(let i=1;i<=4&&strength>.02;i++) at(img,0,0,s*(1+i*.045*strength),alpha*.32/i); };
   switch(type){
+    case 'speed-ramp': {
+      if(q<.5){ const u=q/.5; zoom(a,1+.45*u*u,u); }
+      else { const u=(q-.5)/.5; zoom(b,1.45-.45*(1-(1-u)**3),1-u); }
+      const flash=Math.max(0,1-Math.abs(q-.5)*5)*.35; if(flash>0){ ctx.fillStyle=`rgba(255,255,255,${flash})`; ctx.fillRect(0,0,W,H); }
+      break; }
     case 'white': case 'black': { const col=type==='white'?'255,255,255':'0,0,0';
       if(p<.5){ at(a); ctx.fillStyle=`rgba(${col},${p*2})`; } else { at(b); ctx.fillStyle=`rgba(${col},${(1-p)*2})`; } ctx.fillRect(0,0,W,H); break; }
     case 'slide-left': at(a); at(b,(1-p)*W); break;
@@ -241,7 +265,7 @@ export class Player {
       el.muted=c.kind!=='video'||c.muted||!p.originalAudio;
       el.volume=Math.max(0,Math.min(1,audioGainAt(segs,seg,this.t)));
       if(c.kind!=='video'){ if(!el.paused) el.pause(); if(Math.abs(el.currentTime-st)>.02) el.currentTime=st; continue; }
-      if(el.playbackRate!==(c.speed||1)) el.playbackRate=c.speed||1;
+      const rate=rateAt(seg,this.t); if(Math.abs(el.playbackRate-rate)>.01) el.playbackRate=rate;
       if(el.paused){ el.currentTime=st; el.play().catch(()=>{}); stall=true; }
       else if(!el.seeking&&Math.abs(el.currentTime-st)>.25) el.currentTime=st;
       if(el.readyState<3||el.seeking) stall=true;

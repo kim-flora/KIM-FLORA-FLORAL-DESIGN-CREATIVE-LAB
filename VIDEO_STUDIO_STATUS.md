@@ -47,6 +47,8 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 | Waveform, histogram | CHƯA LÀM | |
 | Chữ tiếng Việt: phông, cỡ, màu, nền, viền, bóng, căn, vị trí, kéo trên khung, hiệu ứng hiện dần/trượt lên, tự xuống dòng | DONE | |
 | 12 mẫu chữ động bấm-là-thêm (Tiêu đề sang, Nảy từng từ, Chữ chạy ngang, Gõ chữ, Karaoke, Ánh kim, Neon, Sóng chữ, Giá/ưu đãi, Trượt vào, Hiện từ mờ, Phụ đề gọn); đổi hiệu ứng/mẫu cho chữ đã có; màu nhấn, dải nền, giãn chữ | DONE | Thêm mẫu thì tự phát thử và đặt con trỏ vào ô nội dung. Đã kiểm qua giao diện và xuất video (đợt chữ 07/12). |
+| Tab **Mẫu dựng** (theo 4 video mẫu người dùng gửi 07/12): (1) Hoa Pastel Douyin – preset đo từ clip hoa + cắt gọn ≤3 s; (2) Chuyển cảnh tốc độ mượt – biến tốc thật (×3,5 ở điểm nối) + phóng/nhòe/chớp sáng; (3) Chữ điện ảnh – tiêu đề 2 tầng, chữ bay ánh sáng, trượt nhòe; (4) Vòng icon xoay | DONE | Đã kiểm qua giao diện và xuất video. |
+| Lớp chồng: vòng icon xoay (icon tự chọn/thay, nửa trên/cả vòng, nhịp xoay bằng phím B lúc phát hoặc chia đều, nảy + nhòe chuyển động) và ảnh/logo/sticker (vị trí, cỡ, xoay, độ đậm, 4 hiệu ứng) | DONE (vòng icon) / CHƯA KIỂM (sticker khi xuất) | Chưa có: tay che lên icon (cần tách nền). |
 | Phụ đề SRT/VTT, che chữ gốc | CHƯA LÀM | |
 | Tiếng gốc bật/tắt, âm lượng clip; nhạc nền: vị trí, đoạn dùng, âm lượng, to/nhỏ dần | DONE | Chưa có ducking, giảm ồn. |
 | Xuất MP4 H.264 720p/1080p, 24/25/30/60 fps, 3 mức chất lượng, có tiến độ và nút hủy, kiểm phát được trước khi cho tải | DONE (1080p30, 720p30) / CHƯA KIỂM (60 fps, 24/25 fps) | Âm thanh AAC nếu trình duyệt mã hóa được, nếu không thì Opus (có thông báo). |

@@ -424,9 +424,7 @@ class VideoStudio {
       ${card(4,'Vòng icon xoay','','Icon xếp vòng tròn, trồi lên nửa trên, xoay giật theo nhịp tay chạm.',
         `<button type="button" class="vs-btn primary" data-act="addWheel">Chọn icon & tạo vòng</button>`)}
       ${card(5,'Mở đầu & kết thúc','','Mở đầu: chữ to, video chỉ hiện trong nét chữ, chữ khép lại rồi màn tách đôi. Kết thúc: video thu vào khung tròn viền trắng + chữ kêu gọi theo dõi.',
-        `<button type="button" class="vs-btn primary" data-act="addIntro" ${has?'':'disabled'}>+ Chữ lồng video (đầu video)</button><button type="button" class="vs-btn" data-act="addOutro" ${has?'':'disabled'}>+ Khung tròn kết thúc</button>`)}
-      ${card(6,'Doodle vlog','','Tự vẽ viền trắng theo cây, nhà, bình hoa – nét hiện dần đúng thứ tự bạn vẽ. Chữ viết tay, sticker hoa và hình chạy ngang.',
-        `<button type="button" class="vs-btn primary" data-act="addDoodle">✎ Vẽ viền tay</button><button type="button" class="vs-btn" data-template="handwrite">+ Chữ viết tay</button><button type="button" class="vs-btn" data-act="addRunner">+ Sticker chạy ngang</button><button type="button" class="vs-btn" data-act="addFlowers">+ Rải sticker hoa</button>`)}`;
+        `<button type="button" class="vs-btn primary" data-act="addIntro" ${has?'':'disabled'}>+ Chữ lồng video (đầu video)</button><button type="button" class="vs-btn" data-act="addOutro" ${has?'':'disabled'}>+ Khung tròn kết thúc</button>`)}`;
   }
   // Built-in stickers grouped (Hoa & lá, Dễ thương…) with a filter row; thumbnails are cached.
   stickerThumb(k){ (this.thumbs??=new Map()); if(!this.thumbs.has(k)) this.thumbs.set(k,builtinCanvas(k).toDataURL()); return this.thumbs.get(k); }
@@ -557,7 +555,8 @@ class VideoStudio {
     }
     return `<h3 class="vs-h">Sticker & lớp chồng</h3>
       <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="addWheel">◎ + Vòng icon xoay</button><button type="button" class="vs-btn" data-act="addSticker">▣ + Ảnh / logo</button>
-        <button type="button" class="vs-btn" data-act="addDoodle">✎ + Vẽ tay</button><button type="button" class="vs-btn" data-act="addOutro">◯ + Khung kết thúc</button></div>
+        <button type="button" class="vs-btn" data-act="addDoodle">✎ + Vẽ tay</button><button type="button" class="vs-btn" data-act="addOutro">◯ + Khung kết thúc</button>
+        <button type="button" class="vs-btn" data-act="addRunner">➜ + Sticker chạy ngang</button><button type="button" class="vs-btn" data-act="addFlowers">✿ + Rải sticker hoa</button></div>
       <h4 class="vs-h4">Lớp phủ & lớp điều chỉnh</h4>
       <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="pickPip">⧉ + Lớp phủ video/ảnh</button><button type="button" class="vs-btn" data-act="addAdjust">☀ + Lớp điều chỉnh</button></div>
       

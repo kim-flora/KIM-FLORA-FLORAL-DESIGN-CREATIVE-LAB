@@ -329,3 +329,10 @@
 .vs-lib .vs-subtabs{position:sticky;top:-1px;background:#fff;z-index:2;flex-wrap:wrap}
 .vs-sticker-grid.sm img{width:30px;height:30px}
 .vs-sticker-grid button[aria-pressed="true"]{outline:2px solid var(--terra);outline-offset:1px}
+/* Pin each part to its grid row: when the browser-support notice is hidden it leaves the
+   grid, and the editor and timeline used to shift up one row, which squeezed the timeline
+   tracks to zero height. */
+@media (min-width:980px){
+  .vs > .vs-main{grid-row:3}
+  .vs > .vs-timeline{grid-row:4}
+}

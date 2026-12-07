@@ -310,3 +310,9 @@
 .vs-lane-hint{position:absolute;left:8px;top:50%;transform:translateY(-50%);border:1px dashed var(--line);background:#fff;border-radius:6px;font-size:11px;color:var(--muted);padding:3px 10px;cursor:pointer;z-index:1}
 .vs-lane-hint:hover{border-color:var(--terra);color:var(--terra)}
 .vs-timeline.drop{outline:2px dashed var(--terra);outline-offset:-4px}
+
+/* hidden must win over the flex layout of the notice bar */
+.vs-support[hidden]{display:none}
+.vs-trans:disabled{opacity:.45;cursor:not-allowed}
+.vs-empty-note{background:#FBF7F0;border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin:6px 0 10px;font-size:12.5px}
+.vs-empty-note p{margin:4px 0}

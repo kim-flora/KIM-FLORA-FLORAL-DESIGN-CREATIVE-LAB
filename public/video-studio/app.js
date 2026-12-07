@@ -259,8 +259,15 @@ class VideoStudio {
   libTrans(){
     const c=this.sel?.type==='clip'?this.find():null, i=c?this.project.clips.indexOf(c):-1;
     if(i>0) return this.panelTransition(c)+'<p class="vs-note">Mẹo: bấm nút tròn giữa 2 clip trên timeline để chọn nhanh điểm nối.</p>';
-    return `<h3 class="vs-h">Chuyển cảnh</h3><p class="vs-sub">${this.project.clips.length>1?'Chưa chọn điểm nối: bấm một kiểu để áp cho <b>mọi</b> điểm nối, hoặc bấm nút tròn giữa 2 clip trên timeline để chỉnh riêng.':'Cần ít nhất 2 clip trên timeline.'}</p>
-      <div class="vs-trans-grid">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" data-trans-all="${k}" ${this.project.clips.length>1?'':'disabled'}>${l}</button>`).join('')}</div>`;
+    const n=this.project.clips.length;
+    if(n<2) return `<h3 class="vs-h">Chuyển cảnh</h3>
+      <div class="vs-empty-note"><p>Chuyển cảnh nằm <b>giữa 2 clip</b>. Timeline đang có ${n?'1 clip':'chưa có clip'} nên chưa có điểm nối.</p>
+      ${n?`<p>Để tạo điểm nối: đưa đầu phát tới chỗ muốn chuyển cảnh rồi bấm <b>Tách</b>; hoặc thêm clip thứ hai từ Media.</p>
+      <div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="split">✂ Tách tại đầu phát</button><button type="button" class="vs-btn" data-lib="media">+ Thêm clip</button></div>
+      <p class="vs-note">Muốn clip hiện dần lúc mở đầu hoặc tối dần lúc kết thúc: chọn clip → mục <b>Hiệu ứng vào / ra</b> ở bảng bên phải.</p>`:`<div class="vs-btnrow"><button type="button" class="vs-btn primary" data-lib="media">+ Thêm clip</button></div>`}</div>
+      <div class="vs-trans-grid" aria-disabled="true">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" disabled>${l}</button>`).join('')}</div>`;
+    return `<h3 class="vs-h">Chuyển cảnh</h3><p class="vs-sub">Chưa chọn điểm nối: bấm một kiểu để áp cho <b>mọi</b> điểm nối, hoặc bấm nút tròn giữa 2 clip trên timeline để chỉnh riêng.</p>
+      <div class="vs-trans-grid">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" data-trans-all="${k}">${l}</button>`).join('')}</div>`;
   }
   libFilter(){
     const c=this.colorTarget(); if(!c) return '<h3 class="vs-h">Bộ lọc màu</h3><p class="vs-hint">Thêm clip vào timeline để dùng bộ lọc.</p>';
@@ -715,7 +722,7 @@ class VideoStudio {
   }
   step(dir){ this.player.pause(); this.player.seek(this.player.t+dir/this.project.export.fps); }
   splitAtPlayhead(){
-    const s=segments(this.project).find(s=>this.player.t>s.start&&this.player.t<s.end); if(!s) return;
+    const s=segments(this.project).find(s=>this.player.t>s.start&&this.player.t<s.end); if(!s) return this.toast('Đưa đầu phát (vạch đỏ) vào giữa clip rồi bấm Tách.','warn');
     let id; this.change(p=>{ id=splitClip(p,s.clip.id,this.player.t); });
     if(id){ this.sel={type:'clip',id}; this.renderAll(); } else this.toast('Playhead quá sát mép clip để tách.','warn');
   }
@@ -748,6 +755,7 @@ class VideoStudio {
       const b=e.target.closest('button'); if(!b) return;
       if(b.dataset.preset!==undefined) return this.setPreset(b.dataset.preset||null);
       if(b.dataset.ctab){ this.ctab=b.dataset.ctab; return this.renderInspector(); }
+      if(b.dataset.lib&&!b.closest('.vs-rail')){ this.lib=b.dataset.lib; return this.renderLibrary(); }
       if(b.dataset.add){ return this.addToTimeline(b.dataset.add); }
       if(b.dataset.delMedia){ return this.removeMedia(b.dataset.delMedia); }
       if(b.dataset.transAll){ const tp=b.dataset.transAll; this.change(p=>p.clips.forEach((x,i)=>{ if(i) x.transition={type:tp,dur:x.transition?.dur||.6}; })); this.fitZoom(); this.renderTimeline(); const s1=segments(this.project)[1]; if(s1){ this.player.pause(); this.player.seek(Math.max(0,s1.start-.6)); this.player.play(); } return this.toast('Đã áp “'+transitions[tp]+'” cho mọi điểm nối.'); }

@@ -251,20 +251,28 @@ export class Player {
     let el=this.els.get(key);
     if(!el){
       el=document.createElement(media.type==='image'?'img':'video');
-      if(el.tagName==='VIDEO'){ el.preload='auto'; el.playsInline=true; el.preservesPitch=false; el.muted=true;
-        el.addEventListener('seeked',()=>{ if(!this.playing) this.draw(); }); el.addEventListener('loadeddata',()=>{ if(!this.playing) this.draw(); }); }
+      if(el.tagName==='VIDEO'){ el.preload='auto'; el.playsInline=true; el.preservesPitch=false; el.muted=true; this.watchSeek(el); }
       else el.addEventListener('load',()=>this.draw());
       el.src=media.url; this.els.set(key,el);
     }
     return el;
   }
+  // Scrubbing sends many seeks; while one is running only the latest target is
+  // kept and applied when it finishes, so the preview follows the mouse instead of
+  // queueing stale frames.
+  watchSeek(el){
+    el.addEventListener('seeked',()=>{ const w=el._want; el._want=null;
+      if(w!=null&&Math.abs(el.currentTime-w)>1/240){ el.currentTime=w; return; }
+      if(!this.playing) this.draw(); });
+    el.addEventListener('loadeddata',()=>{ if(!this.playing) this.draw(); });
+  }
+  seekEl(el,st){ if(el.seeking){ el._want=st; return true; } if(Math.abs(el.currentTime-st)>1/240){ el.currentTime=st; return true; } return false; }
   segElement(seg){ const m=this.getMedia(seg.clip.mediaId); return m?.url?this.element(m,seg.index%2):null; }
   // Each video PiP layer gets its own <video>, so the same file can be both a clip and a PiP.
   pipElement(o){
     const m=this.getMedia(o.mediaId); if(!m?.url||o.isImage) return null;
     const key='pip#'+o.id; let el=this.els.get(key);
-    if(!el){ el=document.createElement('video'); el.preload='auto'; el.playsInline=true; el.muted=true;
-      el.addEventListener('seeked',()=>{ if(!this.playing) this.draw(); }); el.addEventListener('loadeddata',()=>{ if(!this.playing) this.draw(); });
+    if(!el){ el=document.createElement('video'); el.preload='auto'; el.playsInline=true; el.muted=true; this.watchSeek(el);
       el.src=m.url; this.els.set(key,el); }
     return el;
   }
@@ -299,9 +307,9 @@ export class Player {
     let waiting=false;
     for(const seg of activeSegments(p,this.t)){
       const el=this.segElement(seg); if(el?.tagName!=='VIDEO') continue;
-      const st=sourceTime(seg,this.t); if(Math.abs(el.currentTime-st)>1/240){ el.currentTime=st; waiting=true; }
+      if(this.seekEl(el,sourceTime(seg,this.t))) waiting=true;
     }
-    for(const o of this.activePips()){ const el=this.pipElement(o); if(!el) continue; const st=this.pipTime(o); if(Math.abs(el.currentTime-st)>1/240){ el.currentTime=st; waiting=true; } }
+    for(const o of this.activePips()){ const el=this.pipElement(o); if(!el) continue; if(this.seekEl(el,this.pipTime(o))) waiting=true; }
     if(!waiting) this.draw();
     if(this.playing) this.syncMusic(true);
     this.onTime?.(this.t);
@@ -318,36 +326,59 @@ export class Player {
     this.dnStop(); this.onState?.(false); this.draw();
   }
   toggle(){ this.playing?this.pause():this.play(); }
-  // The timeline clock runs on wall time; videos follow it and the clock waits
-  // while a needed video is still loading or seeking.
+  // Playback clock. While one plain video clip is on screen the timeline follows
+  // that video's own clock (no drift, no corrective seeks, so no stutter). During
+  // transitions, speed ramps, stills and titles it runs on wall time and the
+  // videos are nudged towards it with small playback-rate changes; only a large
+  // gap causes a seek. The next clip is cued in advance so cuts do not hitch.
   loop(){
     if(!this.playing) return;
     const p=this.getProject(), total=duration(p), now=performance.now(), dt=Math.min(.1,(now-this.clock)/1000); this.clock=now;
     const segs=segments(p), act=activeSegments(p,this.t), used=new Set();
-    let stall=false; this.dnWanted=[];
+    let stall=false, master=null; this.dnWanted=[];
     for(const seg of act){
       const el=this.segElement(seg); if(el?.tagName!=='VIDEO') continue; used.add(el);
       const c=seg.clip, st=sourceTime(seg,this.t);
       el.muted=c.kind!=='video'||c.muted||!p.originalAudio;
       el.volume=Math.max(0,Math.min(1,audioGainAt(segs,seg,this.t)));
-      if(c.kind!=='video'){ if(!el.paused) el.pause(); if(Math.abs(el.currentTime-st)>.02) el.currentTime=st; continue; }
-      const rate=rateAt(seg,this.t); if(Math.abs(el.playbackRate-rate)>.01) el.playbackRate=rate;
+      if(c.kind!=='video'){ if(!el.paused) el.pause(); if(Math.abs(el.currentTime-st)>.02) this.seekEl(el,st); continue; }
+      const rate=rateAt(seg,this.t);
       if(!el.muted&&c.denoise>0){ const buf=denoisedNow(this.getMedia(c.mediaId),c.denoise); if(buf){ this.dnWanted.push({key:'c'+seg.index+':'+c.id,buf,st,rate,gain:el.volume}); el.muted=true; } }
-      if(el.paused){ el.currentTime=st; el.play().catch(()=>{}); stall=true; }
-      else if(!el.seeking&&Math.abs(el.currentTime-st)>.25) el.currentTime=st;
-      if(el.readyState<3||el.seeking) stall=true;
+      // Clip runs to the end of its file: hold the last frame until the cut.
+      if(el.ended&&st>=c.out-.1) continue;
+      if(el.paused){ if(Math.abs(el.currentTime-st)>.04) this.seekEl(el,st); el.playbackRate=rate; el.play().catch(()=>{}); if(el.readyState<2||el.seeking) stall=true; continue; }
+      if(el.seeking){ stall=true; continue; }
+      const drift=el.currentTime-st;
+      if(Math.abs(drift)>.5){ this.seekEl(el,st); stall=true; continue; }
+      const plain=act.length===1&&!seg.rampIn&&!seg.rampOut;
+      // Small drift: speed up or slow down a little instead of seeking.
+      const want=plain?rate:rate*(1-Math.max(-.12,Math.min(.12,drift*.8)));
+      if(Math.abs(el.playbackRate-want)>.005) el.playbackRate=want;
+      if(el.readyState<2) stall=true; else if(plain) master={seg,el};
     }
     for(const o of this.activePips()){
       const el=this.pipElement(o); if(!el) continue; used.add(el); const st=this.pipTime(o);
       el.muted=!!o.muted||!((o.volume??1)>0); el.volume=Math.max(0,Math.min(1,o.volume??1));
       if(!el.muted&&o.denoise>0){ const buf=denoisedNow(this.getMedia(o.mediaId),o.denoise); if(buf){ this.dnWanted.push({key:'p'+o.id,buf,st,rate:1,gain:el.volume}); el.muted=true; } }
       if(el.ended||st>=(el.duration||Infinity)-.05){ if(!el.paused) el.pause(); continue; }
-      if(el.paused){ el.currentTime=st; el.play().catch(()=>{}); stall=true; }
-      else if(!el.seeking&&Math.abs(el.currentTime-st)>.25) el.currentTime=st;
-      if(el.readyState<3||el.seeking) stall=true;
+      if(el.paused){ if(Math.abs(el.currentTime-st)>.04) this.seekEl(el,st); el.play().catch(()=>{}); if(el.readyState<2||el.seeking) stall=true; continue; }
+      if(el.seeking){ stall=true; continue; }
+      const drift=el.currentTime-st;
+      if(Math.abs(drift)>.5){ this.seekEl(el,st); stall=true; continue; }
+      const want=1-Math.max(-.12,Math.min(.12,drift*.8)); if(Math.abs(el.playbackRate-want)>.005) el.playbackRate=want;
+    }
+    // Cue the next clip (paused, on its first frame) shortly before the cut.
+    const last=act[act.length-1], next=last&&segs[last.index+1];
+    if(next&&next.start-this.t<1.2&&next.clip.kind==='video'){
+      const el=this.segElement(next);
+      if(el?.tagName==='VIDEO'&&!used.has(el)){ used.add(el); if(!el.paused) el.pause(); const st=sourceTime(next,next.start); if(Math.abs(el.currentTime-st)>.04) this.seekEl(el,st); }
     }
     for(const el of this.els.values()) if(!used.has(el)&&!el.paused) el.pause?.();
-    if(!stall) this.t+=dt;
+    if(master){
+      const c=master.seg.clip, tv=master.seg.start+(master.el.currentTime-c.in)/(c.speed||1);
+      // Follow the video clock; a jump means the element is not where we think, so fall back.
+      if(tv>=this.t-.05&&tv<=this.t+dt+.3) this.t=Math.max(this.t,tv); else if(!stall) this.t+=dt;
+    } else if(!stall) this.t+=dt;
     // Stop on the last frame (not past it), so the preview does not go black at the end.
     if(this.t>=total-1e-4){ this.t=Math.max(0,total-1e-3); this.pause(); this.onTime?.(this.t); return; }
     this.syncMusic(false); this.dnSync(stall?[]:this.dnWanted); this.draw(); this.onTime?.(this.t);

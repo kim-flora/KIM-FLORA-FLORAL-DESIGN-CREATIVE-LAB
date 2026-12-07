@@ -34,6 +34,7 @@ class VideoStudio {
     this.root.innerHTML=TEMPLATE;
     this.el=$('.vs',this.root);
     try{ this.mode=localStorage.getItem('kim-flora-video-mode')||'quick'; }catch{}
+    this.snapOn=true; try{ this.snapOn=localStorage.getItem('kim-flora-video-snap')!=='0'; }catch{}
     this.el.dataset.mode=this.mode;
     this.canvas=$('#vsCanvas',this.root);
     try{ this.compositor=new Compositor(); }
@@ -318,7 +319,7 @@ class VideoStudio {
       <label class="vs-check"><input type="checkbox" id="vsOrig" ${p.originalAudio?'checked':''}> Giữ tiếng gốc của clip</label>
       ${this.panelCanvas()}
       <h4 class="vs-h4">Phím tắt</h4>
-      <ul class="vs-keys"><li><kbd>Space</kbd> phát/dừng</li><li><kbd>S</kbd> tách tại playhead</li><li><kbd>Del</kbd> xóa mục đang chọn</li><li><kbd>←</kbd><kbd>→</kbd> từng khung, <kbd>Shift</kbd> 1 giây</li><li><kbd>Ctrl</kbd>+<kbd>Z</kbd> hoàn tác</li><li><kbd>B</kbd> nhịp vòng icon</li></ul>`;
+      <ul class="vs-keys"><li><kbd>Space</kbd> phát/dừng</li><li><kbd>S</kbd> tách tại playhead</li><li><kbd>Del</kbd> xóa mục đang chọn</li><li><kbd>←</kbd><kbd>→</kbd> từng khung, <kbd>Shift</kbd> 1 giây</li><li><kbd>Ctrl</kbd>+<kbd>Z</kbd> hoàn tác</li><li><kbd>B</kbd> nhịp vòng icon</li><li><kbd>Q</kbd>/<kbd>W</kbd> cắt bỏ phần trước/sau đầu phát</li><li><kbd>↑</kbd><kbd>↓</kbd> nhảy tới điểm nối trước/sau</li><li><kbd>N</kbd> bật/tắt hút dính</li><li><kbd>+</kbd>/<kbd>−</kbd> hoặc <kbd>Ctrl</kbd>+cuộn: thu phóng timeline</li><li>Nhấp đúp clip: đưa đầu phát về đầu clip</li><li><kbd>Esc</kbd> bỏ chọn</li></ul>`;
   }
   openExport(){ this.exportOpen=true; this.player.pause(); $('#vsExportModal',this.root).hidden=false; this.renderExport(); $('#vsExportModal .vs-icon',this.root)?.focus(); }
   closeExport(){ this.exportOpen=false; $('#vsExportModal',this.root).hidden=true; }
@@ -842,7 +843,11 @@ class VideoStudio {
     $$('[data-mode-btn]',r).forEach(b=>b.onclick=()=>{ this.mode=b.dataset.modeBtn; this.el.dataset.mode=this.mode; try{localStorage.setItem('kim-flora-video-mode',this.mode);}catch{} this.renderHeader(); });
     $('#vsRatio',r).onchange=e=>{ this.change(p=>p.canvas.ratio=e.target.value); this.resizeCanvas(); };
     $('#vsBg',r).onchange=e=>this.change(p=>p.canvas.bg=e.target.value);
-    $('#vsZoom',r).oninput=e=>{ this.pps=+e.target.value; this.renderTimeline(); };
+    $('#vsZoom',r).oninput=e=>this.zoomTo(+e.target.value);
+    $('#vsSnapBtn',r).onclick=()=>this.toggleSnap();
+    $('#vsTrimL',r).onclick=()=>this.trimAtPlayhead(-1);
+    $('#vsTrimR',r).onclick=()=>this.trimAtPlayhead(1);
+    this.toggleSnap(this.snapOn);
     $('#vsFit',r).onclick=()=>{ this.fitZoom(); this.renderTimeline(); };
     $('#vsSplitBtn',r).onclick=()=>this.splitAtPlayhead();
     $('#vsDeleteBtn',r).onclick=()=>this.deleteSelected();
@@ -862,11 +867,21 @@ class VideoStudio {
     else if(mod&&e.key.toLowerCase()==='y'){ e.preventDefault(); this.history(1); }
     else if(!mod&&e.key.toLowerCase()==='s'){ e.preventDefault(); this.splitAtPlayhead(); }
     else if(!mod&&e.key.toLowerCase()==='b'){ e.preventDefault(); this.addBeat(); }
+    else if(!mod&&e.key.toLowerCase()==='q'){ e.preventDefault(); this.trimAtPlayhead(-1); }
+    else if(!mod&&e.key.toLowerCase()==='w'){ e.preventDefault(); this.trimAtPlayhead(1); }
+    else if(!mod&&e.key.toLowerCase()==='n'){ e.preventDefault(); this.toggleSnap(); this.toast(this.snapOn?'Đã bật hút dính.':'Đã tắt hút dính.'); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); this.jumpEdit(-1); }
+    else if(e.key==='ArrowDown'){ e.preventDefault(); this.jumpEdit(1); }
+    else if(!mod&&(e.key==='='||e.key==='+')){ e.preventDefault(); this.zoomTo(this.pps*1.3); }
+    else if(!mod&&e.key==='-'){ e.preventDefault(); this.zoomTo(this.pps/1.3); }
+    else if(e.key==='Escape'&&this.sel){ this.sel=null; this.renderAll(); }
     else if(e.key==='Delete'||e.key==='Backspace'){ if(this.sel){ e.preventDefault(); this.deleteSelected(); } }
     else if(e.key==='ArrowLeft'){ e.preventDefault(); e.shiftKey?this.player.seek(this.player.t-1):this.step(-1); }
     else if(e.key==='ArrowRight'){ e.preventDefault(); e.shiftKey?this.player.seek(this.player.t+1):this.step(1); }
     else if(e.key==='Home'){ this.player.seek(0); }
   }
+  toggleSnap(on=!this.snapOn){ this.snapOn=on; try{ localStorage.setItem('kim-flora-video-snap',on?'1':'0'); }catch{}
+    const b=$('#vsSnapBtn',this.root); if(b){ b.setAttribute('aria-pressed',String(on)); b.title=(on?'Đang bật':'Đang tắt')+' hút dính: mép clip, chữ, nhạc tự bám vào nhau và vào đầu phát (N)'; } }
   step(dir){ this.player.pause(); this.player.seek(this.player.t+dir/this.project.export.fps); }
   splitAtPlayhead(){
     const s=segments(this.project).find(s=>this.player.t>s.start&&this.player.t<s.end); if(!s) return this.toast('Đưa đầu phát (vạch đỏ) vào giữa clip rồi bấm Tách.','warn');
@@ -1229,14 +1244,18 @@ class VideoStudio {
   bindTimeline(){
     const scroll=$('.vs-tl-scroll',this.root), inner=$('#vsTlInner',this.root);
     const timeAt=e=>Math.max(0,(e.clientX-inner.getBoundingClientRect().left)/this.pps);
-    const scrub=e=>{ this.player.pause(); this.player.seek(timeAt(e)); };
-    $('#vsRuler',this.root).addEventListener('pointerdown',e=>{ e.preventDefault(); scrub(e); const mv=ev=>scrub(ev), up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); }; addEventListener('pointermove',mv); addEventListener('pointerup',up); });
-    $('#vsPlayhead',this.root).addEventListener('pointerdown',e=>{ e.preventDefault(); const mv=ev=>scrub(ev), up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); }; addEventListener('pointermove',mv); addEventListener('pointerup',up); });
+    const scrub=e=>{ this.player.pause(); this.player.seek(this.snapTime(timeAt(e),null,true)); };
+    const drag=(e,fn)=>{ const mv=ev=>fn(ev), up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); this.hideSnap(); }; addEventListener('pointermove',mv); addEventListener('pointerup',up); };
+    $('#vsRuler',this.root).addEventListener('pointerdown',e=>{ e.preventDefault(); scrub(e); drag(e,scrub); });
+    $('#vsPlayhead',this.root).addEventListener('pointerdown',e=>{ e.preventDefault(); e.stopPropagation(); drag(e,scrub); });
+    inner.addEventListener('dblclick',e=>{ const item=e.target.closest('.vs-item'); if(!item||e.target.dataset.trim) return; const o=this.find(); if(!o) return;
+      const s=item.dataset.clipId?segments(this.project).find(x=>x.clip.id===o.id):null; this.player.pause(); this.player.seek((s?s.start:o.start)+.001); });
     inner.addEventListener('pointerdown',e=>{
+      if(e.button>0) return;
       const lh=e.target.closest('[data-lane-lib]'); if(lh){ e.preventDefault(); this.lib=lh.dataset.laneLib; this.renderLibrary(); return; }
       const dot=e.target.closest('[data-trans-clip]');
       if(dot){ e.preventDefault(); this.player.pause(); this.sel={type:'clip',id:dot.dataset.transClip}; this.lib='trans'; this.renderAll(); return; }
-      const item=e.target.closest('.vs-item'); if(!item){ if(e.target.closest('.vs-track')){ this.sel=null; scrub(e); this.renderAll(); } return; }
+      const item=e.target.closest('.vs-item'); if(!item){ if(e.target.closest('.vs-track')){ e.preventDefault(); this.sel=null; scrub(e); this.renderAll(); drag(e,scrub); } return; }
       e.preventDefault(); this.player.pause();
       const trim=e.target.dataset.trim, x0=e.clientX, p=this.project;
       let kind, obj;
@@ -1244,45 +1263,136 @@ class VideoStudio {
       else if(item.dataset.textId){ kind='text'; obj=p.texts.find(t=>t.id===item.dataset.textId); }
       else if(item.dataset.overlayId){ kind='overlay'; obj=p.overlays.find(o=>o.id===item.dataset.overlayId); }
       else { kind='audio'; obj=p.audio.find(a=>a.id===item.dataset.audioId); }
-      const was=JSON.parse(JSON.stringify(obj)), wasSel=this.sel?.id===obj.id;
+      if(!obj) return;
+      const was=JSON.parse(JSON.stringify(obj)), t0=this.player.t;
+      const seg0=kind==='clip'?segments(p).find(s=>s.clip.id===obj.id):null;
       this.sel={type:kind,id:obj.id};
-      this.begin(); let moved=false, dropIndex=-1;
-      const media=kind!=='text'&&kind!=='overlay'&&this.media.get(obj.mediaId);
+      this.begin(); let moved=false, dropIndex=-1; this.snapHead=t0;
+      const media=kind!=='text'&&kind!=='overlay'&&this.media.get(obj.mediaId), fps=p.export.fps||30;
       const mv=ev=>{
-        const dt=(ev.clientX-x0)/this.pps; if(Math.abs(ev.clientX-x0)>3) moved=true; if(!moved) return;
+        if(Math.abs(ev.clientX-x0)>3) moved=true; if(!moved) return;
+        let dt=(ev.clientX-x0)/this.pps, tip='', at=null;
         if(kind==='clip'){
-          if(trim==='l'){ if(obj.kind==='video') obj.in=clamp(was.in+dt*obj.speed,0,obj.out-.1); else obj.hold=clamp(was.hold-dt,.1,600); }
-          else if(trim==='r'){ if(obj.kind==='video') obj.out=clamp(was.out+dt*obj.speed,obj.in+.1,media?.duration||was.out); else obj.hold=clamp(was.hold+dt,.1,600); }
-          else { // reorder
+          const sp=obj.speed||1;
+          if(trim==='l'){
+            if(obj.kind==='video') obj.in=clamp(was.in+dt*sp,0,obj.out-.1); else obj.hold=clamp(was.hold-dt,.1,600);
+            at=seg0.start+.001; tip='Độ dài '+clipLength(obj).toFixed(2)+' s';
+          } else if(trim==='r'){
+            // Snap the clip's end edge (it does not move its start).
+            const end=this.snapTime(seg0.start+clipLength(was)+dt,obj.id); dt=end-seg0.start-clipLength(was);
+            if(obj.kind==='video') obj.out=clamp(was.out+dt*sp,obj.in+.1,media?.duration||was.out); else obj.hold=clamp(was.hold+dt,.1,600);
+            at=seg0.start+clipLength(obj)-1/fps; tip='Độ dài '+clipLength(obj).toFixed(2)+' s';
+          } else { // reorder
             const segs=segments(p), t=timeAt(ev); dropIndex=segs.findIndex(s=>t<(s.start+s.end)/2); if(dropIndex<0) dropIndex=segs.length;
             item.style.transform=`translateX(${ev.clientX-x0}px)`; item.classList.add('dragging');
-            const ind=$('#vsDrop',this.root), at=dropIndex<segs.length?segs[dropIndex].start:duration(p); ind.style.left=at*this.pps+'px'; ind.hidden=false; return;
+            const ind=$('#vsDrop',this.root), dropAt=dropIndex<segs.length?segs[dropIndex].start:duration(p); ind.style.left=dropAt*this.pps+'px'; ind.hidden=false;
+            this.showTip(ev,'Thả vào vị trí '+(Math.min(dropIndex,segs.length-1)+1)); return;
           }
         } else if(kind==='text'||kind==='overlay'){
           const pv=obj.kind==='pip'&&!obj.isImage, pm=pv&&this.media.get(obj.mediaId);
-          if(trim==='l'){ obj.start=clamp(was.start+dt,pv?Math.max(0,was.start-(was.in||0)):0,obj.end-.1); if(pv) obj.in=Math.max(0,(was.in||0)+obj.start-was.start); }
-          else if(trim==='r'){ obj.end=Math.max(obj.start+.1,was.end+dt); if(pm?.duration) obj.end=Math.min(obj.end,obj.start+pm.duration-(obj.in||0)); }
-          else { const len=was.end-was.start; obj.start=Math.max(0,was.start+dt); obj.end=obj.start+len; }
+          if(trim==='l'){ const ns=this.snapTime(was.start+dt,obj.id); obj.start=clamp(ns,pv?Math.max(0,was.start-(was.in||0)):0,obj.end-.1); if(pv) obj.in=Math.max(0,(was.in||0)+obj.start-was.start); at=obj.start+.001; }
+          else if(trim==='r'){ obj.end=Math.max(obj.start+.1,this.snapTime(was.end+dt,obj.id)); if(pm?.duration) obj.end=Math.min(obj.end,obj.start+pm.duration-(obj.in||0)); at=obj.end-1/fps; }
+          else { const len=was.end-was.start; obj.start=Math.max(0,this.snapSpan(was.start+dt,len,obj.id)); obj.end=obj.start+len; at=obj.start+.001; }
+          tip=fmt(obj.start)+' → '+fmt(obj.end)+' · '+(obj.end-obj.start).toFixed(2)+' s';
         } else {
-          if(trim==='l'){ const d=clamp(dt,-was.in,was.out-was.in-.1); obj.in=was.in+d; obj.start=Math.max(0,was.start+d); }
-          else if(trim==='r') obj.out=clamp(was.out+dt,obj.in+.1,media?.duration||was.out);
-          else obj.start=Math.max(0,was.start+dt);
+          if(trim==='l'){ const d=clamp(this.snapTime(was.start+dt,obj.id)-was.start,-was.in,was.out-was.in-.1); obj.in=was.in+d; obj.start=Math.max(0,was.start+d); }
+          else if(trim==='r') obj.out=clamp(this.snapTime(was.start+was.out-was.in+dt,obj.id)-was.start+was.in,obj.in+.1,media?.duration||was.out);
+          else obj.start=Math.max(0,this.snapSpan(was.start+dt,was.out-was.in,obj.id));
+          tip=fmt(obj.start)+' → '+fmt(obj.start+obj.out-obj.in)+' · '+(obj.out-obj.in).toFixed(2)+' s';
         }
-        this.renderTimeline(); if(kind!=='audio') this.player.draw();
+        this.showTip(ev,tip);
+        this.renderTimelineSoon();
+        // Show the frame at the edge being dragged, like a trim monitor.
+        if(at!=null&&kind!=='audio') this.player.seek(at); else if(kind!=='audio') this.player.draw();
       };
       const up=()=>{
         removeEventListener('pointermove',mv); removeEventListener('pointerup',up);
-        $('#vsDrop',this.root).hidden=true;
+        $('#vsDrop',this.root).hidden=true; this.hideSnap(); this.hideTip(); this.snapHead=null;
         if(kind==='clip'&&!trim&&moved&&dropIndex>=0){ const from=p.clips.indexOf(obj); p.clips.splice(from,1); p.clips.splice(dropIndex>from?dropIndex-1:dropIndex,0,obj); }
-        if(!moved&&kind==='clip'&&!wasSel){ /* just select */ }
-        this.commit(); this.player.seek(this.player.t);
+        // Dragging only previews the edge frame; put the playhead back afterwards unless it is now outside the project.
+        const tEnd=moved&&dropIndex<0?Math.min(t0,Math.max(0,duration(p)-1e-3)):this.player.t;
+        this.commit(); this.player.seek(tEnd);
       };
       addEventListener('pointermove',mv); addEventListener('pointerup',up);
       // Keep the dragged element in place: update selection without rebuilding the timeline.
       $$('.vs-item.on',this.root).forEach(x=>x.classList.remove('on')); item.classList.add('on');
       this.renderHeader(); this.renderInspector();
     });
-    scroll.addEventListener('wheel',e=>{ if(e.ctrlKey){ e.preventDefault(); this.pps=clamp(this.pps*(e.deltaY<0?1.15:.87),8,400); $('#vsZoom',this.root).value=this.pps; this.renderTimeline(); } },{passive:false});
+    // Ctrl/⌘ + wheel (or trackpad pinch) zooms around the mouse; a plain wheel scrolls the timeline sideways.
+    scroll.addEventListener('wheel',e=>{
+      if(e.ctrlKey||e.metaKey){ e.preventDefault(); const x=e.clientX-inner.getBoundingClientRect().left; this.zoomTo(this.pps*Math.exp(-e.deltaY*.0025),x/this.pps,e.clientX-scroll.getBoundingClientRect().left); return; }
+      if(!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)&&scroll.scrollHeight<=scroll.clientHeight+1){ e.preventDefault(); scroll.scrollLeft+=e.deltaY; }
+    },{passive:false});
+  }
+  // Zoom keeping time `at` under the same screen position (default: the playhead).
+  zoomTo(pps,at=this.player.t,screenX){
+    const scroll=$('.vs-tl-scroll',this.root), pad=parseFloat(getComputedStyle(scroll).paddingLeft)||0;
+    const sx=screenX??(at*this.pps+pad-scroll.scrollLeft);
+    this.pps=clamp(pps,8,400); $('#vsZoom',this.root).value=this.pps; this.renderTimeline();
+    scroll.scrollLeft=Math.max(0,at*this.pps+pad-sx);
+  }
+  renderTimelineSoon(){ if(this.tlRaf) return; this.tlRaf=requestAnimationFrame(()=>{ this.tlRaf=0; this.renderTimeline(); }); }
+  // Edit points the dragged edge can stick to: 0, playhead, clip cuts and the edges of every other item.
+  snapPoints(exclude){
+    const p=this.project, pts=[0,this.snapHead??this.player.t];
+    for(const s of segments(p)) if(s.clip.id!==exclude) pts.push(s.start,s.end);
+    for(const x of [...p.texts,...p.overlays]) if(x.id!==exclude) pts.push(x.start,x.end);
+    for(const a of p.audio) if(a.id!==exclude) pts.push(a.start,a.start+a.out-a.in);
+    return pts;
+  }
+  snapTime(t,exclude,quiet){
+    if(!this.snapOn){ this.hideSnap(); return t; }
+    const thr=8/this.pps; let best=null;
+    for(const q of this.snapPoints(exclude)) if(Math.abs(q-t)<thr&&(best==null||Math.abs(q-t)<Math.abs(best-t))) best=q;
+    if(quiet&&best===this.player.t) best=null;
+    if(best==null){ this.hideSnap(); return t; }
+    this.showSnap(best); return best;
+  }
+  // Moving an item: whichever of its two edges is closer to an edit point sticks.
+  snapSpan(start,len,exclude){
+    if(!this.snapOn) return start;
+    const e=start+len, a=this.snapTime(start,exclude), sa=a!==start, b=this.snapTime(e,exclude), sb=b!==e;
+    if(sa&&(!sb||Math.abs(a-start)<=Math.abs(b-e))){ this.showSnap(a); return a; } if(sb){ this.showSnap(b); return b-len; }
+    this.hideSnap(); return start;
+  }
+  showSnap(t){ const l=$('#vsSnap',this.root); if(l){ l.style.left=t*this.pps+'px'; l.hidden=false; } }
+  hideSnap(){ const l=$('#vsSnap',this.root); if(l) l.hidden=true; }
+  showTip(e,text){ const tip=$('#vsTip',this.root); if(!tip||!text) return; const r=$('.vs-timeline',this.root).getBoundingClientRect();
+    tip.textContent=text; tip.hidden=false; tip.style.left=clamp(e.clientX-r.left+12,0,r.width-160)+'px'; tip.style.top=Math.max(0,e.clientY-r.top-34)+'px'; }
+  hideTip(){ const tip=$('#vsTip',this.root); if(tip) tip.hidden=true; }
+  // Q / W: remove the part of the selected item (or the clip under the playhead) before / after the playhead.
+  trimAtPlayhead(side){
+    const p=this.project, t=this.player.t;
+    const sel=this.sel&&this.sel.type!=='clip'?this.find():null;
+    if(sel){
+      const s=this.sel.type==='audio'?sel.start:sel.start, e=this.sel.type==='audio'?sel.start+sel.out-sel.in:sel.end;
+      if(t<=s+.05||t>=e-.05) return this.toast('Đặt đầu phát (vạch đỏ) vào giữa mục đang chọn.','warn');
+      this.change(()=>{
+        if(this.sel.type==='audio'){ if(side<0){ sel.in+=t-sel.start; sel.start=t; } else sel.out=sel.in+(t-sel.start); }
+        else if(side<0){ if(sel.kind==='pip'&&!sel.isImage) sel.in=(sel.in||0)+(t-sel.start); sel.start=t; } else sel.end=t;
+      });
+      return;
+    }
+    const segs=segments(p), seg=(this.sel?.type==='clip'?segs.find(s=>s.clip.id===this.sel.id&&t>s.start&&t<s.end):null)||segs.find(s=>t>s.start&&t<s.end);
+    if(!seg) return this.toast('Đặt đầu phát (vạch đỏ) vào giữa clip cần cắt.','warn');
+    const c=seg.clip, orig={transition:c.transition,fadeIn:c.fadeIn,fadeOut:c.fadeOut};
+    let ok=false, keep;
+    this.change(()=>{
+      const bid=splitClip(p,c.id,t); if(!bid) return; ok=true;
+      const b=p.clips.find(x=>x.id===bid);
+      if(side<0){ b.transition=orig.transition; b.fadeIn=orig.fadeIn; p.clips=p.clips.filter(x=>x.id!==c.id); keep=b.id; }
+      else { c.fadeOut=orig.fadeOut; p.clips=p.clips.filter(x=>x.id!==bid); keep=c.id; }
+    },false);
+    if(!ok) return this.toast('Đầu phát quá sát mép clip.','warn');
+    this.sel={type:'clip',id:keep}; this.renderAll();
+    const ns=segments(p).find(s=>s.clip.id===keep); this.player.seek(side<0?ns.start+.001:Math.max(ns.start,ns.end-1/(p.export.fps||30)));
+    this.toast(side<0?'Đã cắt bỏ phần trước đầu phát.':'Đã cắt bỏ phần sau đầu phát.');
+  }
+  // ↑ / ↓: jump to the previous / next cut or item edge.
+  jumpEdit(dir){
+    const t=this.player.t, pts=[...new Set(this.snapPoints(null).concat(duration(this.project)).map(x=>+x.toFixed(4)))].sort((a,b)=>a-b);
+    const to=dir<0?pts.filter(x=>x<t-.01).pop():pts.find(x=>x>t+.01); if(to==null) return;
+    this.player.pause(); this.player.seek(to);
   }
   bindCanvas(){
     // White-balance picking and dragging the selected text on the preview.
@@ -1452,13 +1562,17 @@ const TEMPLATE=`<div class="vs" data-mode="quick">
       <button type="button" class="vs-tool" data-hist="1" title="Làm lại (Ctrl+Y)">↷<span>Làm lại</span></button>
       <span class="vs-sep"></span>
       <button type="button" class="vs-tool" id="vsSplitBtn" title="Tách tại playhead (S)">✂<span>Tách</span></button>
+      <button type="button" class="vs-tool" id="vsTrimL" title="Cắt bỏ phần TRƯỚC đầu phát của clip/mục đang chọn (Q)">⇤<span>Cắt trái</span></button>
+      <button type="button" class="vs-tool" id="vsTrimR" title="Cắt bỏ phần SAU đầu phát của clip/mục đang chọn (W)">⇥<span>Cắt phải</span></button>
       <button type="button" class="vs-tool" id="vsDeleteBtn" title="Xóa mục đang chọn (Del)">✕<span>Xóa</span></button>
       <button type="button" class="vs-tool" data-act="tlDup" title="Nhân bản mục đang chọn">⧉<span>Nhân bản</span></button>
       <button type="button" class="vs-tool" data-act="tlFreeze" title="Đóng băng khung tại playhead">❄<span>Đóng băng</span></button>
-      <span class="vs-tl-help">Kéo clip đổi thứ tự · kéo mép để cắt · nút tròn giữa 2 clip = chuyển cảnh</span>
+      <button type="button" class="vs-tool snap" id="vsSnapBtn" aria-pressed="true">🧲<span>Hút dính</span></button>
+      <span class="vs-tl-help">Kéo mép để cắt (xem khung ngay) · S tách · Q/W cắt trái/phải · ↑↓ nhảy điểm nối · Ctrl+cuộn thu phóng</span>
       <label class="vs-mini">Thu phóng<input type="range" id="vsZoom" min="8" max="400" value="60"></label>
       <button type="button" class="vs-btn sm" id="vsFit">Vừa khung</button>
     </div>
+    <div id="vsTip" class="vs-tl-tip" hidden></div>
     <div class="vs-tl-scroll">
       <div id="vsTlInner" class="vs-tl-inner">
         <div id="vsRuler" class="vs-ruler"></div>
@@ -1467,6 +1581,7 @@ const TEMPLATE=`<div class="vs" data-mode="quick">
         <div class="vs-track" data-label="Chữ"><div id="vsTrackT" class="vs-lane"></div></div>
         <div class="vs-track" data-label="Nhạc"><div id="vsTrackA" class="vs-lane"></div></div>
         <div id="vsDrop" class="vs-drop" hidden></div>
+        <div id="vsSnap" class="vs-snap" hidden></div>
         <div id="vsPlayhead" class="vs-playhead" aria-hidden="true"></div>
       </div>
     </div>

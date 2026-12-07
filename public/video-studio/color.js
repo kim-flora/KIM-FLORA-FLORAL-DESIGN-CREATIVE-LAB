@@ -40,11 +40,13 @@ export const builtInPresets = [
   P('douyin-dark','Douyin Soft Dark','Nền tối nhẹ có chiều sâu, hoa sáng rõ; không đẩy đen quá mức.',
     {light:-6,contrast:12,highlights:-10,shadows:-6,whites:10,blacks:-10,temp:-6,vibrance:10,clarity:8},
     {orange:{h:0,s:-8,l:8},yellow:{h:0,s:-12,l:0}}),
-  // Measured from a Douyin floral reference (07/12): blacks lifted to ~45, whites rolled off near 235,
-  // median ~140, low contrast, pastel saturation. The matte curve does most of the work.
-  {...P('pastel-airy','Hoa Pastel Douyin','Sáng, mềm, đen nâng kiểu matte, trắng không cháy, màu pastel.',
-    {light:4,contrast:-8,highlights:-20,shadows:10,whites:-4,vibrance:22,clarity:-5},
-    {orange:{h:0,s:-4,l:4},yellow:{h:0,s:-8,l:2}}), curves:{master:[[0,30],[64,80],[190,206],[255,238]],r:[[0,0],[255,255]],g:[[0,0],[255,255]],b:[[0,0],[255,255]]}},
+  // Retuned 07/12 at the user's request: the old matte grade (blacks lifted to ~42, whites capped at ~204)
+  // looked hazy. Now: clear image with only a slight fade, muted "dusty" colours, neutral (not yellow)
+  // highlights, faintly cool shadows, desaturated yellows/greens and a light vignette.
+  {...P('pastel-airy','Hoa Pastel Douyin','Trong, màu dịu hơi cổ điển, trắng trung tính không ám vàng, bóng hơi lạnh.',
+    {light:2,contrast:6,highlights:-14,shadows:2,temp:-5,vibrance:4,sat:-20,clarity:8,vignette:12},
+    {orange:{h:0,s:-6,l:4},yellow:{h:0,s:-25,l:0},green:{h:0,s:-22,l:-4}}),
+    curves:{master:[[0,36],[50,58],[128,128],[200,206],[255,244]],r:[[0,0],[64,59],[255,255]],g:[[0,2],[64,65],[255,255]],b:[[0,10],[64,71],[192,193],[255,255]]}},
   P('true-color','True Color','Chỉnh tối thiểu để giữ màu hàng thật.',{contrast:4,highlights:-8,shadows:6,vibrance:4}),
   P('korean-soft','Korean Soft','Sáng, mềm, tương phản thấp.',
     {light:10,contrast:-10,highlights:-15,shadows:14,blacks:8,sat:-8,temp:-3,tint:3,clarity:-8},{orange:{h:0,s:0,l:6}}),

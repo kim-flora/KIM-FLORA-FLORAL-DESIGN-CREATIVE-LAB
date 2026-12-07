@@ -514,7 +514,11 @@ class VideoStudio {
         <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="previewOverlay">▶ Xem lại</button><button type="button" class="vs-btn danger" data-act="deleteOverlay">Xóa lớp này</button></div>`;
     } else if(o){
       const m=this.media.get(o.mediaId), thumb=o.builtin?builtinCanvas(o.builtin).toDataURL():m?.thumb;
-      editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${thumb?`background-image:url('${thumb}')`:''}"></div>${o.builtin?`<span>${builtinStickers[o.builtin]}</span>`:'<button type="button" class="vs-btn sm" data-act="replaceSticker">Thay ảnh</button>'}</div>
+      editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${thumb?`background-image:url('${thumb}')`:''}"></div><span>${esc(o.builtin?builtinStickers[o.builtin]:m?.name||'Ảnh')}</span></div>
+        <h4 class="vs-h4">Hình sticker</h4>
+        <div class="vs-sticker-grid sm" role="group" aria-label="Đổi hình sticker">${Object.entries(builtinStickers).map(([k,l])=>`<button type="button" data-swap-builtin="${k}" aria-pressed="${o.builtin===k}" title="${l}"><img src="${builtinCanvas(k).toDataURL()}" alt=""><span>${l}</span></button>`).join('')}</div>
+        <button type="button" class="vs-btn sm" data-act="replaceSticker">🖼 Dùng ảnh của bạn…</button>
+        <p class="vs-note">Ảnh PNG nền trong suốt (logo, xe đạp, nhân vật…) chạy đẹp nhất.</p>
         <label class="vs-field">Di chuyển<select data-ov="move">${Object.entries(stickerMoves).map(([k,l])=>`<option value="${k}" ${(o.move?.kind||'none')===k?'selected':''}>${l}</option>`).join('')}</select></label>
         ${this.slider('w','Kích thước',Math.round(o.w*100),5,100,1,'%','data-ovslider')}
         ${this.slider('x','Ngang',Math.round(o.x*100),0,100,1,'%','data-ovslider')}
@@ -542,6 +546,9 @@ class VideoStudio {
       <div class="vs-sticker-grid">${Object.entries(builtinStickers).map(([k,l])=>`<button type="button" data-builtin="${k}" title="Thêm sticker ${l}"><img alt="" src="${builtinCanvas(k).toDataURL()}"><span>${l}</span></button>`).join('')}</div>
       ${p.overlays.length?`<h4 class="vs-h4">Lớp trong video</h4><ul class="vs-list">${list}</ul>`:'<p class="vs-note">Chưa có lớp nào.</p>'}`;
   }
+  // Start time for a new layer of the given length: at the playhead, but never past the
+  // end of the video (a layer added with the playhead at the end would never show).
+  layerStart(len){ const total=duration(this.project); return clamp(this.player.t,0,Math.max(0,total-Math.min(len,total))); }
   addAdjust(){
     const total=duration(this.project); if(!total) return this.toast('Thêm clip vào timeline trước.','warn');
     const c=this.currentClip(), seg=c&&segments(this.project).find(s=>s.clip.id===c.id);
@@ -576,7 +583,7 @@ class VideoStudio {
   async addSticker(){
     const files=(await this.pickImages(false)); if(!files.length) return;
     const added=await this.importFiles(files,{asset:true}); if(!added.length) return;
-    const o=newSticker(this.player.t,added[0].id); const total=duration(this.project); if(total>o.start+.5) o.end=Math.min(total,o.end);
+    const o=newSticker(this.layerStart(4),added[0].id); const total=duration(this.project); if(total>o.start+.5) o.end=Math.min(total,o.end);
     this.change(p=>p.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play();
   }
   addBeat(){
@@ -911,6 +918,7 @@ class VideoStudio {
       if(b.dataset.ctab){ this.ctab=b.dataset.ctab; return this.renderInspector(); }
       if(b.dataset.lib&&!b.closest('.vs-rail')){ this.lib=b.dataset.lib; return this.renderLibrary(); }
       if(b.dataset.addPip){ return this.addPip(b.dataset.addPip); }
+      if(b.dataset.swapBuiltin){ const o=this.find(); if(o?.kind==='image') return this.change(()=>{ o.builtin=b.dataset.swapBuiltin; o.mediaId=null; }); return; }
       if(b.dataset.adjtab){ this.adjTab=b.dataset.adjtab; return this.renderLibrary(); }
       if(b.dataset.add){ return this.addToTimeline(b.dataset.add); }
       if(b.dataset.delMedia){ return this.removeMedia(b.dataset.delMedia); }
@@ -919,7 +927,7 @@ class VideoStudio {
       if(b.dataset.curveCh){ this.curveCh=b.dataset.curveCh; this.renderLibrary(); return this.renderInspector(); }
       if(b.dataset.geoFit){ return this.editClip(c=>c.geo.fit=b.dataset.geoFit); }
       if(b.dataset.template){ return this.addTextTemplate(b.dataset.template); }
-      if(b.dataset.builtin){ const o=newSticker(this.player.t,null,b.dataset.builtin); o.x=.5; o.y=.5; o.w=.2; const total=duration(this.project); if(total>o.start+.5) o.end=Math.min(total,o.end);
+      if(b.dataset.builtin){ const o=newSticker(this.layerStart(4),null,b.dataset.builtin); o.x=.5; o.y=.5; o.w=.2; const total=duration(this.project); if(total>o.start+.5) o.end=Math.min(total,o.end);
         this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play(); return; }
       if(b.dataset.selectOverlay){ this.sel={type:'overlay',id:b.dataset.selectOverlay}; const o=this.find(); this.player.pause(); this.player.seek(o.start+.01); return this.renderAll(); }
       if(b.dataset.beat!==undefined){ const o=this.find(); if(o) this.change(()=>o.beats.splice(+b.dataset.beat,1)); return; }
@@ -1026,7 +1034,7 @@ class VideoStudio {
       case 'showFilters': this.lib='filter'; return this.renderLibrary();
       case 'tlFreeze': { if(!c){ const s=segments(p).find(s=>this.player.t>=s.start&&this.player.t<s.end); if(!s||s.clip.kind!=='video') return this.toast('Đặt playhead trên một clip video.','warn'); this.sel={type:'clip',id:s.clip.id}; } return this.action('freeze'); }
       case 'tlDup': if(this.sel?.type==='text') return this.action('dupText'); return c?this.action('dup'):this.toast('Chọn một clip hoặc chữ để nhân bản.','warn');
-      case 'addDoodle': { const o=newDoodle(this.player.t); const total=duration(p); if(total>o.start+1) o.end=Math.min(total,o.start+4); this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.drawing=true; this.canvas.classList.add('drawing'); this.player.pause(); this.renderAll(); return this.toast('Bút đã bật: tô theo viền cây, nhà, bình hoa trên khung xem trước. Bấm “Xong” khi vẽ xong.'); }
+      case 'addDoodle': { const o=newDoodle(this.layerStart(4)); const total=duration(p); if(total>o.start+1) o.end=Math.min(total,o.start+4); this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.drawing=true; this.canvas.classList.add('drawing'); this.player.pause(); this.renderAll(); return this.toast('Bút đã bật: tô theo viền cây, nhà, bình hoa trên khung xem trước. Bấm “Xong” khi vẽ xong.'); }
       case 'toggleDraw': this.drawing=!this.drawing; this.canvas.classList.toggle('drawing',this.drawing); if(this.drawing) this.player.pause(); return this.renderInspector();
       case 'undoStroke': { const o=this.find(); if(o?.strokes?.length) this.change(()=>o.strokes.pop()); return; }
       case 'clearStrokes': { const o=this.find(); if(o) this.change(()=>o.strokes=[]); return; }
@@ -1047,14 +1055,14 @@ class VideoStudio {
       case 'addOutro': { const total=duration(p); if(!total) return; const o=newOutro(Math.max(0,total-3),total); this.change(q=>q.overlays.push(o)); const t=newText(Math.max(0,total-2.2),'cta'); t.end=total; this.change(q=>q.texts.push(t));
         this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play(); return this.toast('Đã thêm khung tròn ở 3 giây cuối và chữ kêu gọi theo dõi (sửa chữ ở tab Chữ).'); }
       case 'addIntro': { const t=newText(0,'knockout'); const total=duration(p); if(total&&t.end>total) t.end=total; this.change(q=>q.texts.push(t)); this.sel={type:'text',id:t.id}; this.renderAll(); this.player.pause(); this.player.seek(0); this.player.play(); $('#vsTextInput',this.root)?.select(); return; }
-      case 'addRunner': { const o=newSticker(this.player.t,null,'flower'); o.w=.2; o.y=.8; o.end=o.start+4; applyMove(o,'rtl'); o.anim='none'; this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play();
-        return this.toast('Sticker chạy ngang đã thêm. Muốn dùng ảnh nhân vật của bạn (ví dụ xe đạp): thêm ảnh ở tab Lớp rồi chọn Di chuyển.'); }
-      case 'addFlowers': { const t0=this.player.t, picks=['flower','tulip','leaf','flower','heart','star'], pos=[[.18,.72],[.82,.7],[.12,.4],[.88,.36],[.3,.2],[.72,.18]];
+      case 'addRunner': { const o=newSticker(this.layerStart(4),null,'flower'); o.w=.2; o.y=.8; o.end=o.start+4; applyMove(o,'rtl'); o.anim='none'; this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play();
+        return this.toast('Đã thêm sticker chạy ngang. Hình mặc định là hoa 5 cánh: đổi sang hình khác hoặc ảnh của bạn ở mục “Hình sticker” bên phải.'); }
+      case 'addFlowers': { const t0=this.layerStart(4), picks=['flower','tulip','leaf','flower','heart','star'], pos=[[.18,.72],[.82,.7],[.12,.4],[.88,.36],[.3,.2],[.72,.18]];
         const list=picks.map((k,i)=>{ const o=newSticker(t0+i*.15,null,k); o.x=pos[i][0]; o.y=pos[i][1]; o.w=.13; o.angle=(i%2?12:-10); o.anim=i%3===2?'float':'pop'; o.end=t0+4; return o; });
         this.change(q=>q.overlays.push(...list)); this.renderAll(); this.player.pause(); this.player.seek(t0); this.player.play(); return; }
       case 'addSticker': return this.addSticker();
       case 'addIcons': { const o=this.find(); const f=await this.pickImages(true); const a=await this.importFiles(f,{asset:true}); if(a?.length) this.change(()=>o.icons.push(...a.map(m=>m.id))); return; }
-      case 'replaceSticker': { const o=this.find(); const f=await this.pickImages(false); const a=await this.importFiles(f,{asset:true}); if(a?.[0]) this.change(()=>o.mediaId=a[0].id); return; }
+      case 'replaceSticker': { const o=this.find(); const f=await this.pickImages(false); const a=await this.importFiles(f,{asset:true}); if(a?.[0]) this.change(()=>{ o.mediaId=a[0].id; o.builtin=null; }); return; }
       case 'beatHere': return this.addBeat();
       case 'beatEven': { const o=this.find(); if(!o) return; const every=+($('#vsBeatEvery',this.root)?.value||.8); this.change(()=>{ o.beats=[]; for(let b=every*.75;b<o.end-o.start-.2;b+=every) o.beats.push(+b.toFixed(2)); }); return; }
       case 'beatClear': { const o=this.find(); if(o) this.change(()=>o.beats=[]); return; }

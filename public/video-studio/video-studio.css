@@ -350,3 +350,12 @@
 .vs-keys-box>summary{cursor:pointer;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);list-style-position:inside}
 .vs-keys-box[open]>summary{margin-bottom:4px}
 .vs-tl-bar>label.vs-mini{margin-left:auto}
+.vs-sticker-grid.sm img{width:30px;height:30px}
+.vs-sticker-grid button[aria-pressed="true"]{outline:2px solid var(--terra);outline-offset:1px}
+/* Pin each part to its grid row: when the browser-support notice is hidden it leaves the
+   grid, and the editor and timeline used to shift up one row, which squeezed the timeline
+   tracks to zero height. */
+@media (min-width:980px){
+  .vs > .vs-main{grid-row:3}
+  .vs > .vs-timeline{grid-row:4}
+}

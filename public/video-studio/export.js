@@ -114,7 +114,7 @@ class SeekReader { // fallback for files WebCodecs cannot demux/decode
  * @param opts {project, getMedia, presets, onProgress(fraction, label), signal, mode:'auto'|'seek'}
  * @returns {blob, info}
  */
-export async function exportVideo({project, getMedia, presets, onProgress=()=>{}, signal, mode='auto', masks=null}){
+export async function exportVideo({project, getMedia, presets, onProgress=()=>{}, signal, mode='auto', masks=null, faces=null}){
   const plan=exportPlan(project), {W,H,fps}=plan, total=plan.duration;
   if(!project.clips.length||total<=0) throw Error('Chưa có clip nào trên timeline.');
   if(typeof VideoEncoder==='undefined') throw Error('Trình duyệt này chưa hỗ trợ WebCodecs. Hãy dùng Chrome hoặc Edge bản mới trên máy tính.');
@@ -134,7 +134,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   let encErr=null;
   const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m), error:e=>encErr=e});
   venc.configure(vcfg);
-  const comp=new Compositor(); comp.presets=presets; comp.masks=masks;
+  const comp=new Compositor(); comp.presets=presets; comp.masks=masks; comp.faces=faces;
   const assets=new Assets(getMedia); await assets.preload(overlayMedia(project.overlays)); comp.assets=assets;
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H;
   const ctx=canvas.getContext('2d',{alpha:false});

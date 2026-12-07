@@ -146,9 +146,24 @@ export class Compositor {
       ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fillRect(0,0,W,H);
     }
     const settings=effectiveSettings(c.color, this.presets||undefined);
-    ctx.drawImage(this.color.render(L.src,L.sw,L.sh,W,H,settings,geo,view),0,0);
+    const eyes=settings.eyeBig>0&&!view.bypass?this.eyesFor(W,H,L,t,geo0,settings.eyeBig):null;
+    ctx.drawImage(this.color.render(L.src,L.sw,L.sh,W,H,settings,geo,view,{eyes}),0,0);
     if(!view.bypass) drawFrameFx(ctx,W,H,settings);
     const f=fadeAt(L.seg,t); if(f<1){ ctx.fillStyle=`rgba(0,0,0,${1-f})`; ctx.fillRect(0,0,W,H); }
+  }
+  // Eye centres/radii in output pixels for "Mắt to", from on-device face landmarks.
+  eyesFor(W,H,L,t,geo0,amount){
+    if(!this.faces) return null;
+    const c=L.seg.clip, st=sourceTime(L.seg,t), rot=((L.rot||0)%360+360)%360, swap=rot%180!==0;
+    const dw=swap?L.sh:L.sw, dh=swap?L.sw:L.sh;
+    let img=L.src;
+    if(rot){ const b=this.rotBuf??=document.createElement('canvas'); const k=Math.min(1,640/Math.max(dw,dh)); b.width=Math.round(dw*k); b.height=Math.round(dh*k);
+      const x=b.getContext('2d'); x.setTransform(1,0,0,1,0,0); x.translate(b.width/2,b.height/2); x.rotate(rot*Math.PI/180);
+      const w=swap?b.height:b.width, h=swap?b.width:b.height; x.drawImage(L.src,-w/2,-h/2,w,h); img=b; }
+    const found=this.faces.eyes(c.mediaId+'@'+Math.round(st*30),img); if(!found) return null;
+    const T=maskTransform(sourceMatrix(W,H,dw,dh,geo0),dw,dh,geo0.crop); if(!T) return null;
+    const k=Math.min(1,(amount||0)/100)*.32, sc=Math.hypot(T[0],T[1]);
+    return found.map(e=>{ const X=e.x*dw, Y=e.y*dh; return {x:T[0]*X+T[2]*Y+T[4], y:T[1]*X+T[3]*Y+T[5], r:Math.max(4,e.w*dw*sc*1.05), k}; });
   }
   // Adjustment layer: re-grade the frame composed so far with the layer's colour settings.
   grade(ctx,W,H,o,view){

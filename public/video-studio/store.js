@@ -1,24 +1,31 @@
 // Local storage for Video Studio: its own IndexedDB database, separate from every
 // existing Creative Lab store. Media files are kept as Blobs (never base64).
-// v2 (07/12): adds the 'masks' store for subject cut-outs; existing stores are left untouched.
-const DB='kim-flora-video-studio', VERSION=2;
-let dbp;
-function db(){
-  dbp??=new Promise((res,rej)=>{
-    const r=indexedDB.open(DB,VERSION);
-    r.onupgradeneeded=()=>{ const d=r.result;
-      if(!d.objectStoreNames.contains('projects')) d.createObjectStore('projects',{keyPath:'id'});
-      if(!d.objectStoreNames.contains('media')) d.createObjectStore('media',{keyPath:'id'});
-      if(!d.objectStoreNames.contains('presets')) d.createObjectStore('presets',{keyPath:'id'});
-      if(!d.objectStoreNames.contains('masks')) d.createObjectStore('masks',{keyPath:'id'});
-    };
-    // Let a newer tab upgrade the database instead of being blocked by this one.
-    r.onsuccess=()=>{ const d=r.result; d.onversionchange=()=>{ d.close(); dbp=null; }; res(d); }; r.onerror=()=>rej(r.error); r.onblocked=()=>rej(Error('Hãy đóng các tab Creative Lab khác rồi mở lại Video Studio.'));
+// Never upgrades an existing database, so a Creative Lab tab still running older code can
+// never block this one (an upgrade waits until every other tab closes its connection).
+// The main database is opened at whatever version it already has (1, or 2 for anyone who
+// opened the 07/12 build); its stores are created only when the database is brand new.
+// Subject cut-outs live in their own database.
+const DB='kim-flora-video-studio', MASK_DB='kim-flora-video-masks';
+const MAIN_STORES=['projects','media','presets'];
+let dbp, mdbp;
+function open(name,stores){
+  const p=new Promise((res,rej)=>{
+    const r=indexedDB.open(name);
+    r.onupgradeneeded=()=>{ const d=r.result; for(const s of stores) if(!d.objectStoreNames.contains(s)) d.createObjectStore(s,{keyPath:'id'}); };
+    r.onsuccess=()=>{ const d=r.result; d.onversionchange=()=>{ d.close(); if(name===DB) dbp=null; else mdbp=null; };
+      if(stores.some(s=>!d.objectStoreNames.contains(s))){ d.close(); rej(Error('Kho dữ liệu video thiếu phần cần thiết. Hãy tải lại trang.')); return; }
+      res(d); };
+    r.onerror=()=>rej(r.error||Error('Không mở được kho dữ liệu của trình duyệt.'));
+    r.onblocked=()=>{}; // only possible while another tab creates the same new database; open continues when it finishes
   });
-  return dbp;
+  // A failed open must not stick: the next call tries again.
+  p.catch(()=>{ if(name===DB&&dbp===p) dbp=null; if(name===MASK_DB&&mdbp===p) mdbp=null; });
+  return p;
 }
-function tx(store,mode,fn){
-  return db().then(d=>new Promise((res,rej)=>{
+const db=()=>dbp??=open(DB,MAIN_STORES);
+const mdb=()=>mdbp??=open(MASK_DB,['masks']);
+function tx(store,mode,fn,get=db){
+  return get().then(d=>new Promise((res,rej)=>{
     const t=d.transaction(store,mode), s=t.objectStore(store); let out;
     Promise.resolve(fn(s,v=>out=v)).catch(rej);
     t.oncomplete=()=>res(out); t.onerror=()=>rej(t.error||Error('Lỗi lưu dữ liệu')); t.onabort=()=>rej(t.error||Error('Lưu bị hủy (có thể do hết dung lượng).'));
@@ -46,11 +53,11 @@ export async function pruneMedia(){
   const projects=await listProjects(), used=new Set(projects.flatMap(p=>p.mediaIds||[]));
   await tx('media','readwrite',async s=>{ for(const k of await req(s.getAllKeys())) if(!used.has(k)) s.delete(k); });
   // Subject cut-outs belong to a media file (record id = media id).
-  return tx('masks','readwrite',async s=>{ for(const k of await req(s.getAllKeys())) if(!used.has(k)) s.delete(k); });
+  return tx('masks','readwrite',async s=>{ for(const k of await req(s.getAllKeys())) if(!used.has(k)) s.delete(k); },mdb).catch(()=>{});
 }
-export const getMask=id=>tx('masks','readonly',async(s,set)=>set(await req(s.get(id))));
-export const putMask=rec=>tx('masks','readwrite',s=>{ s.put(rec); });
-export const deleteMask=id=>tx('masks','readwrite',s=>{ s.delete(id); });
+export const getMask=id=>tx('masks','readonly',async(s,set)=>set(await req(s.get(id))),mdb);
+export const putMask=rec=>tx('masks','readwrite',s=>{ s.put(rec); },mdb);
+export const deleteMask=id=>tx('masks','readwrite',s=>{ s.delete(id); },mdb);
 export const listPresets=()=>tx('presets','readonly',async(s,set)=>set(await req(s.getAll())));
 export const putPreset=p=>tx('presets','readwrite',s=>{ s.put(p); });
 export const deletePreset=id=>tx('presets','readwrite',s=>{ s.delete(id); });

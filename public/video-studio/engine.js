@@ -1,9 +1,11 @@
 // Timeline model, frame compositor and preview player.
 // The same compose() draws every preview and every exported frame.
-import { ColorRenderer, effectiveSettings, emptyColor } from './color.js';
+import { ColorRenderer, effectiveSettings, emptyColor, isNeutral, sourceMatrix } from './color.js';
+import { maskTransform } from './subject.js';
 import { uid } from './ids.js';
 import { drawTexts, newText, textAnimations, wrapLines } from './text-fx.js';
 import { drawOverlays } from './overlays.js';
+import { denoisedNow } from './audio-fx.js';
 export { uid, drawTexts, newText, textAnimations, wrapLines };
 
 export const ratios = {'9:16':[9,16],'4:5':[4,5],'1:1':[1,1],'16:9':[16,9]};
@@ -148,7 +150,31 @@ export class Compositor {
     if(!view.bypass) drawFrameFx(ctx,W,H,settings);
     const f=fadeAt(L.seg,t); if(f<1){ ctx.fillStyle=`rgba(0,0,0,${1-f})`; ctx.fillRect(0,0,W,H); }
   }
-  compose(ctx,W,H,project,layers,t,view={}){
+  // Adjustment layer: re-grade the frame composed so far with the layer's colour settings.
+  grade(ctx,W,H,o,view){
+    if(view.bypass) return;
+    const s=effectiveSettings(o.color, this.presets||undefined); if(isNeutral(s)) return;
+    ctx.drawImage(this.color.render(ctx.canvas,W,H,W,H,s,{fit:'fill'},view),0,0);
+    drawFrameFx(ctx,W,H,s);
+  }
+  // Subject matte of the clip on screen, mapped to output pixels (in this.cutBuf, white + alpha).
+  subjectMask(W,H,L,t){
+    const c=L.seg.clip; if(!this.masks||c.kind!=='video') return null;
+    const m=this.masks(c.mediaId,sourceTime(L.seg,t)); if(!m) return null;
+    const geo=geoAt(c,t-L.seg.start), T=maskTransform(sourceMatrix(W,H,m.width,m.height,geo),m.width,m.height,geo.crop); if(!T) return null;
+    const b=this.cutBuf??=document.createElement('canvas'); if(b.width!==W||b.height!==H){ b.width=W; b.height=H; }
+    const x=b.getContext('2d'); x.setTransform(1,0,0,1,0,0); x.globalCompositeOperation='source-over'; x.clearRect(0,0,W,H);
+    const cr=geo.crop||{x:0,y:0,w:1,h:1}, sx=cr.x*m.width, sy=cr.y*m.height, sw=cr.w*m.width, sh=cr.h*m.height;
+    x.imageSmoothingQuality='high'; x.setTransform(...T); x.drawImage(m,sx,sy,sw,sh,sx,sy,sw,sh); x.setTransform(1,0,0,1,0,0);
+    return b;
+  }
+  subjectCut(ctx,W,H,L,t){
+    const b=this.subjectMask(W,H,L,t); if(!b) return null;
+    const x=b.getContext('2d'); x.globalCompositeOperation='source-in'; x.drawImage(ctx.canvas,0,0); x.globalCompositeOperation='source-over';
+    return b;
+  }
+  // pips: Map overlayId → {src,sw,sh,rot} for video picture-in-picture layers.
+  compose(ctx,W,H,project,layers,t,view={},pips=null){
     ctx.save(); ctx.globalAlpha=1; ctx.filter='none';
     if(!layers?.length){ ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); }
     else if(layers.length===1||!layers[1].seg.trans) this.drawLayer(ctx,W,H,project,layers[layers.length-1],t,view);
@@ -158,8 +184,16 @@ export class Compositor {
       const q=Math.max(0,Math.min(1,(t-B.seg.start)/B.seg.trans));
       blend(ctx,W,H,buf[0].canvas,buf[1].canvas,smooth(q),B.seg.clip.transition.type,q);
     }
-    drawOverlays(ctx,W,H,project.overlays,t,this.assets);
-    drawTexts(ctx,W,H,project.texts,t);
+    drawOverlays(ctx,W,H,project.overlays,t,this.assets,{grade:o=>this.grade(ctx,W,H,o,view),pip:o=>pips?.get(o.id)});
+    // "Chữ sau chủ thể": behind-texts first, then the subject cut out of the frame so far, then the rest.
+    const texts=project.texts||[], main=!layers?.length?null:layers.length===1||!layers[1].seg.trans?layers[layers.length-1]:null;
+    const behind=texts.filter(x=>x.behind&&t>=x.start&&t<x.end&&String(x.text||'').trim());
+    if(view.showMask&&main){ const m=this.subjectMask(W,H,main,t); if(m){ const b=this.cutBuf; const x=b.getContext('2d'); x.globalCompositeOperation='source-in'; x.fillStyle='rgba(18,165,148,.55)'; x.fillRect(0,0,W,H); x.globalCompositeOperation='source-over'; ctx.drawImage(b,0,0); } }
+    if(behind.length){
+      const cut=main&&!view.bypass?this.subjectCut(ctx,W,H,main,t):null;
+      drawTexts(ctx,W,H,behind,t); if(cut) ctx.drawImage(cut,0,0);
+      drawTexts(ctx,W,H,texts.filter(x=>!x.behind),t);
+    } else drawTexts(ctx,W,H,texts,t);
     ctx.restore();
   }
 }
@@ -225,7 +259,25 @@ export class Player {
     return el;
   }
   segElement(seg){ const m=this.getMedia(seg.clip.mediaId); return m?.url?this.element(m,seg.index%2):null; }
-  release(mediaId){ for(const [k,el] of [...this.els]) if(k.startsWith(mediaId+'#')){ el.pause?.(); el.removeAttribute('src'); el.load?.(); this.els.delete(k); } }
+  // Each video PiP layer gets its own <video>, so the same file can be both a clip and a PiP.
+  pipElement(o){
+    const m=this.getMedia(o.mediaId); if(!m?.url||o.isImage) return null;
+    const key='pip#'+o.id; let el=this.els.get(key);
+    if(!el){ el=document.createElement('video'); el.preload='auto'; el.playsInline=true; el.muted=true;
+      el.addEventListener('seeked',()=>{ if(!this.playing) this.draw(); }); el.addEventListener('loadeddata',()=>{ if(!this.playing) this.draw(); });
+      el.src=m.url; this.els.set(key,el); }
+    return el;
+  }
+  prunePips(){ const p=this.getProject(), ids=new Set((p?.overlays||[]).map(o=>'pip#'+o.id)); for(const [k,el] of [...this.els]) if(k.startsWith('pip#')&&!ids.has(k)){ el.pause(); el.removeAttribute('src'); el.load(); this.els.delete(k); } }
+  activePips(){ const p=this.getProject(); return (p?.overlays||[]).filter(o=>o.kind==='pip'&&!o.isImage&&this.t>=o.start&&this.t<o.end); }
+  pipTime(o){ const el=this.pipElement(o), dur=el?.duration||Infinity; return Math.min(Math.max(0,(o.in||0)+(this.t-o.start)),Math.max(0,dur-.04)); }
+  pipFrames(){
+    const out=new Map();
+    for(const o of this.activePips()){ const el=this.pipElement(o); if(el&&el.readyState>=2) out.set(o.id,{src:el,sw:el.videoWidth,sh:el.videoHeight}); }
+    return out;
+  }
+  release(mediaId){ const pipKeys=new Set((this.getProject()?.overlays||[]).filter(o=>o.mediaId===mediaId).map(o=>'pip#'+o.id));
+    for(const [k,el] of [...this.els]) if(k.startsWith(mediaId+'#')||pipKeys.has(k)){ el.pause?.(); el.removeAttribute('src'); el.load?.(); this.els.delete(k); } }
   size(){ return [this.canvas.width,this.canvas.height]; }
   layers(){
     const p=this.getProject(), out=[];
@@ -239,7 +291,7 @@ export class Player {
   draw(){
     const p=this.getProject(); if(!p) return;
     const [W,H]=this.size(), layers=this.layers();
-    this.compositor.compose(this.ctx,W,H,p,layers.filter(l=>!l.missing),this.t,this.view);
+    this.compositor.compose(this.ctx,W,H,p,layers.filter(l=>!l.missing),this.t,this.view,this.pipFrames());
     if(layers.some(l=>l.missing)){ const c=this.ctx; c.fillStyle='#fff'; c.font=`${Math.round(H/30)}px Inter, Arial`; c.textAlign='center'; c.fillText('Thiếu tệp gốc – hãy liên kết lại',W/2,H/2); }
   }
   seek(t){
@@ -249,6 +301,7 @@ export class Player {
       const el=this.segElement(seg); if(el?.tagName!=='VIDEO') continue;
       const st=sourceTime(seg,this.t); if(Math.abs(el.currentTime-st)>1/240){ el.currentTime=st; waiting=true; }
     }
+    for(const o of this.activePips()){ const el=this.pipElement(o); if(!el) continue; const st=this.pipTime(o); if(Math.abs(el.currentTime-st)>1/240){ el.currentTime=st; waiting=true; } }
     if(!waiting) this.draw();
     if(this.playing) this.syncMusic(true);
     this.onTime?.(this.t);
@@ -262,7 +315,7 @@ export class Player {
     this.playing=false; cancelAnimationFrame(this.raf);
     for(const el of this.els.values()) el.pause?.();
     for(const a of this.music.values()) a.pause();
-    this.onState?.(false); this.draw();
+    this.dnStop(); this.onState?.(false); this.draw();
   }
   toggle(){ this.playing?this.pause():this.play(); }
   // The timeline clock runs on wall time; videos follow it and the clock waits
@@ -271,7 +324,7 @@ export class Player {
     if(!this.playing) return;
     const p=this.getProject(), total=duration(p), now=performance.now(), dt=Math.min(.1,(now-this.clock)/1000); this.clock=now;
     const segs=segments(p), act=activeSegments(p,this.t), used=new Set();
-    let stall=false;
+    let stall=false; this.dnWanted=[];
     for(const seg of act){
       const el=this.segElement(seg); if(el?.tagName!=='VIDEO') continue; used.add(el);
       const c=seg.clip, st=sourceTime(seg,this.t);
@@ -279,14 +332,25 @@ export class Player {
       el.volume=Math.max(0,Math.min(1,audioGainAt(segs,seg,this.t)));
       if(c.kind!=='video'){ if(!el.paused) el.pause(); if(Math.abs(el.currentTime-st)>.02) el.currentTime=st; continue; }
       const rate=rateAt(seg,this.t); if(Math.abs(el.playbackRate-rate)>.01) el.playbackRate=rate;
+      if(!el.muted&&c.denoise>0){ const buf=denoisedNow(this.getMedia(c.mediaId),c.denoise); if(buf){ this.dnWanted.push({key:'c'+seg.index+':'+c.id,buf,st,rate,gain:el.volume}); el.muted=true; } }
+      if(el.paused){ el.currentTime=st; el.play().catch(()=>{}); stall=true; }
+      else if(!el.seeking&&Math.abs(el.currentTime-st)>.25) el.currentTime=st;
+      if(el.readyState<3||el.seeking) stall=true;
+    }
+    for(const o of this.activePips()){
+      const el=this.pipElement(o); if(!el) continue; used.add(el); const st=this.pipTime(o);
+      el.muted=!!o.muted||!((o.volume??1)>0); el.volume=Math.max(0,Math.min(1,o.volume??1));
+      if(!el.muted&&o.denoise>0){ const buf=denoisedNow(this.getMedia(o.mediaId),o.denoise); if(buf){ this.dnWanted.push({key:'p'+o.id,buf,st,rate:1,gain:el.volume}); el.muted=true; } }
+      if(el.ended||st>=(el.duration||Infinity)-.05){ if(!el.paused) el.pause(); continue; }
       if(el.paused){ el.currentTime=st; el.play().catch(()=>{}); stall=true; }
       else if(!el.seeking&&Math.abs(el.currentTime-st)>.25) el.currentTime=st;
       if(el.readyState<3||el.seeking) stall=true;
     }
     for(const el of this.els.values()) if(!used.has(el)&&!el.paused) el.pause?.();
     if(!stall) this.t+=dt;
-    if(this.t>=total-1e-4){ this.t=total; this.pause(); this.onTime?.(this.t); return; }
-    this.syncMusic(false); this.draw(); this.onTime?.(this.t);
+    // Stop on the last frame (not past it), so the preview does not go black at the end.
+    if(this.t>=total-1e-4){ this.t=Math.max(0,total-1e-3); this.pause(); this.onTime?.(this.t); return; }
+    this.syncMusic(false); this.dnSync(stall?[]:this.dnWanted); this.draw(); this.onTime?.(this.t);
     this.raf=requestAnimationFrame(()=>this.loop());
   }
   syncMusic(force){
@@ -301,9 +365,32 @@ export class Player {
       if(force||el.paused||Math.abs(el.currentTime-want)>.25) el.currentTime=want;
       const f=Math.min(1,a.fadeIn>0?(this.t-a.start)/a.fadeIn:1,a.fadeOut>0?(end-this.t)/a.fadeOut:1);
       el.volume=Math.max(0,Math.min(1,(a.volume??1)*f));
+      const buf=a.denoise>0?denoisedNow(m,a.denoise):null; el.muted=!!buf;
+      if(buf) (this.dnWanted??=[]).push({key:'a'+a.id,buf,st:want,rate:1,gain:el.volume});
       if(el.paused) el.play().catch(()=>{});
     }
     for(const [id,el] of this.music) if(!p.audio.some(a=>a.id===id)){ el.pause(); this.music.delete(id); }
   }
-  dispose(){ this.pause(); for(const [k,el] of [...this.els]){ el.pause?.(); el.removeAttribute('src'); el.load?.(); } this.els.clear(); for(const a of this.music.values()){ a.pause(); a.removeAttribute('src'); } this.music.clear(); }
+  // Noise-reduced sound plays from processed buffers through Web Audio while the
+  // media elements stay muted; a source restarts when it drifts more than 0.12 s.
+  dnSync(wanted){
+    if(!wanted.length&&!this.dn?.size) return;
+    const ac=this.actx??=new AudioContext(); if(ac.state==='suspended') ac.resume().catch(()=>{});
+    this.dn??=new Map(); const seen=new Set();
+    for(const w of wanted){
+      seen.add(w.key); let n=this.dn.get(w.key);
+      const pos=n?n.srcStart+(ac.currentTime-n.ctxStart)*n.rate:0;
+      if(!n||n.buf!==w.buf||Math.abs(n.rate-w.rate)>.01||Math.abs(pos-w.st)>.12){
+        if(n) try{ n.node.stop(); }catch{}
+        const gain=n?.gain||ac.createGain(); if(!n) gain.connect(ac.destination);
+        const node=ac.createBufferSource(); node.buffer=w.buf; node.playbackRate.value=w.rate; node.connect(gain);
+        if(w.st<w.buf.duration) node.start(0,Math.max(0,w.st));
+        n={node,gain,ctxStart:ac.currentTime,srcStart:w.st,rate:w.rate,buf:w.buf}; this.dn.set(w.key,n);
+      }
+      n.gain.gain.value=w.gain;
+    }
+    for(const [k,n] of this.dn) if(!seen.has(k)){ try{ n.node.stop(); }catch{} n.gain.disconnect(); this.dn.delete(k); }
+  }
+  dnStop(){ for(const n of this.dn?.values()||[]){ try{ n.node.stop(); }catch{} n.gain.disconnect(); } this.dn?.clear(); }
+  dispose(){ this.pause(); this.actx?.close().catch(()=>{}); for(const [k,el] of [...this.els]){ el.pause?.(); el.removeAttribute('src'); el.load?.(); } this.els.clear(); for(const a of this.music.values()){ a.pause(); a.removeAttribute('src'); } this.music.clear(); }
 }

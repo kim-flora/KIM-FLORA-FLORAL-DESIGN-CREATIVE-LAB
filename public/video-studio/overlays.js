@@ -1,6 +1,7 @@
 // Overlay layers drawn above the video and below the text: the rotating icon
 // wheel (CapCut "旋转图标" technique) and image stickers / logos.
 import { uid } from './ids.js';
+import { emptyColor } from './color.js';
 
 const clamp01=v=>Math.max(0,Math.min(1,v));
 const easeOut=v=>1-(1-v)**3;
@@ -19,6 +20,18 @@ export function newDoodle(t0){
 export function newOutro(t0,end){
   return { id:uid('o'), kind:'outro', start:t0, end, cy:.38, radius:.3, ring:'#ffffff', bg:'#000000', inDur:.8 };
 }
+// Adjustment layer (CapCut "Điều chỉnh" layer): grades everything drawn below it
+// (video and earlier layers) for its time range.
+export function newAdjust(t0,end){
+  return { id:uid('o'), kind:'adjust', start:t0, end:Math.max(t0+.5,end), color:emptyColor() };
+}
+// Picture-in-picture layer: a video or image placed over the main video.
+export function newPip(t0,media,end){
+  const isImage=media.type==='image', len=isImage?4:Math.max(.5,media.duration||4);
+  return { id:uid('o'), kind:'pip', start:t0, end:Math.min(t0+len,end??t0+len), mediaId:media.id, isImage, in:0,
+    x:.5, y:.4, w:.5, angle:0, opacity:1, round:4, border:false, anim:'fade', volume:1, muted:false, denoise:0 };
+}
+export const pipAnims = { none:'Không', fade:'Hiện dần', pop:'Bật ra', slide:'Trượt lên' };
 // Motion presets for stickers: from (x,y) to the end point over the clip.
 export const stickerMoves = { none:'Không di chuyển', 'ltr':'Trái → phải', 'rtl':'Phải → trái', 'up':'Dưới → lên', 'down':'Trên → xuống' };
 export function applyMove(o,kind){
@@ -44,7 +57,7 @@ export class Assets {
   forget(id){ const e=this.map.get(id); e?.img?.close?.(); this.map.delete(id); }
   clear(){ for(const e of this.map.values()) e.img?.close?.(); this.map.clear(); }
 }
-export const overlayMedia = overlays => (overlays||[]).flatMap(o=>o.kind==='wheel'?o.icons:o.kind==='image'?[o.mediaId]:[]).filter(Boolean);
+export const overlayMedia = overlays => (overlays||[]).flatMap(o=>o.kind==='wheel'?o.icons:o.kind==='image'||(o.kind==='pip'&&o.isImage)?[o.mediaId]:[]).filter(Boolean);
 
 // ---- built-in hand-drawn stickers (original vector drawings, no third-party art) ----
 export const builtinStickers = { flower:'Hoa 5 cánh', tulip:'Tulip', leaf:'Lá', heart:'Tim', star:'Sao lấp lánh', cloud:'Mây', sun:'Mặt trời', plane:'Máy bay giấy' };
@@ -161,10 +174,33 @@ function drawOutro(ctx,W,H,o,t){
   if(p>.02){ ctx.lineWidth=Math.max(2,W*.012); ctx.strokeStyle=o.ring||'#fff'; ctx.globalAlpha=p; ctx.stroke(); }
   ctx.restore();
 }
-export function drawOverlays(ctx,W,H,overlays,t,assets){
+// Rounded-rectangle path (radius in px).
+function rrect(ctx,x,y,w,h,r){ r=Math.max(0,Math.min(r,w/2,h/2)); ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function drawPip(ctx,W,H,o,t,frame){
+  if(!frame?.src||!frame.sw||!frame.sh) return;
+  const local=t-o.start, outA=clamp01((o.end-t)/.3), rot=((frame.rot||0)%180)!==0;
+  const fw=rot?frame.sh:frame.sw, fh=rot?frame.sw:frame.sh, w=o.w*W, h=w*fh/fw;
+  let a=o.opacity??1, s=1, dy=0;
+  if(o.anim==='fade') a*=easeOut(clamp01(local/.5))*outA;
+  else if(o.anim==='pop'){ s=Math.max(0,easeBack(clamp01(local/.4))); a*=clamp01(local/.15)*outA; }
+  else if(o.anim==='slide'){ const u=easeOut(clamp01(local/.5)); dy=(1-u)*H*.12; a*=u*outA; }
+  if(a<=0||s<=0) return;
+  ctx.save(); ctx.globalAlpha=a; ctx.translate(o.x*W,o.y*H+dy); ctx.rotate((o.angle||0)*Math.PI/180); ctx.scale(s,s);
+  const r=(o.round||0)/100*Math.min(w,h);
+  ctx.save(); rrect(ctx,-w/2,-h/2,w,h,r); ctx.clip();
+  if(frame.rot){ ctx.rotate(frame.rot*Math.PI/180); ctx.drawImage(frame.src,-(rot?h:w)/2,-(rot?w:h)/2,rot?h:w,rot?w:h); }
+  else ctx.drawImage(frame.src,-w/2,-h/2,w,h);
+  ctx.restore();
+  if(o.border){ rrect(ctx,-w/2,-h/2,w,h,r); ctx.lineWidth=Math.max(2,W*.006); ctx.strokeStyle=o.borderColor||'#ffffff'; ctx.stroke(); }
+  ctx.restore();
+}
+// env: {grade(o) — re-grade the frame drawn so far (adjustment layer), pip(o) — frame for a PiP layer}
+export function drawOverlays(ctx,W,H,overlays,t,assets,env={}){
   const on=(overlays||[]).filter(o=>t>=o.start&&t<o.end);
   for(const o of on){
-    if(o.kind==='wheel') drawWheel(ctx,W,H,o,t,assets);
+    if(o.kind==='adjust') env.grade?.(o);
+    else if(o.kind==='pip') drawPip(ctx,W,H,o,t,o.isImage?(()=>{ const img=assets?.get(o.mediaId); return img?{src:img,sw:img.width,sh:img.height}:null; })():env.pip?.(o));
+    else if(o.kind==='wheel') drawWheel(ctx,W,H,o,t,assets);
     else if(o.kind==='doodle') drawDoodle(ctx,W,H,o,t);
     else if(o.kind==='image') drawSticker(ctx,W,H,o,t,assets);
   }

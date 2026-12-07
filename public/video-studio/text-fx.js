@@ -10,13 +10,15 @@ export const textAnimations = {
   none:'Đứng yên', fade:'Hiện dần', rise:'Trượt lên nhẹ', typewriter:'Gõ chữ', words:'Nảy từng từ', slide:'Trượt từ trái',
   zoom:'Phóng bật', blur:'Hiện từ mờ', marquee:'Chạy ngang liên tục', karaoke:'Tô màu theo lời', wave:'Sóng chữ',
   shimmer:'Ánh kim lấp lánh', neon:'Neon phát sáng', title2:'Tiêu đề 2 tầng (dòng 1 nhỏ)', flyword:'Chữ bay ánh sáng', slideblur:'Trượt nhòe + gạch chân',
-  knockout:'Chữ lồng video → tách màn', handwrite:'Viết tay từng nét'
+  knockout:'Chữ lồng video → tách màn', handwrite:'Viết tay từng nét', wall:'Màn chữ rơi kín khung (sau chủ thể)'
 };
 // Effects that use the accent colour.
-export const usesAccent = new Set(['words','karaoke','wave','neon','flyword','slideblur']);
+export const usesAccent = new Set(['words','karaoke','wave','neon','flyword','slideblur','wall']);
 
 export const textTemplates = [
   // Opening / ending (片头片尾 reference) and doodle vlog handwriting.
+  // 满屏弹幕 reference: rows of the same words drop in one after another and fill the frame behind the person.
+  {id:'text-wall', name:'Màn chữ sau chủ thể', sample:'Cái này cũng làm được sao', font:'inter', weight:900, size:.072, color:'#FF7A2F', accent:'#2F6BFF', anim:'wall', y:.5, dur:4, behind:true},
   {id:'knockout', name:'Chữ lồng video (mở đầu)', sample:'KIM FLORA', font:'inter', weight:900, size:.16, color:'#000000', anim:'knockout', y:.5, dur:3.5},
   {id:'handwrite', name:'Chữ viết tay', sample:'Vlog cắm hoa', font:'hand', weight:700, size:.11, color:'#ffffff', shadow:true, anim:'handwrite', y:.45, dur:4},
   {id:'cta', name:'Kêu gọi theo dõi', sample:'Nhớ thả tim & theo dõi Kim Flora nhé ♥', font:'inter', weight:700, size:.036, color:'#1A2621', bg:'#ffffffee', anim:'zoom', y:.68},
@@ -38,7 +40,7 @@ export const textTemplates = [
   {id:'subtitle', name:'Phụ đề gọn', sample:'Cắt chéo gốc hoa 45 độ', font:'inter', weight:500, size:.036, color:'#ffffff', bg:'#000000a6', anim:'fade', y:.86}
 ];
 const base = { text:'Nhập nội dung', x:.5, y:.82, size:.045, font:'inter', weight:600, color:'#ffffff', accent:'#FFD166', bg:'', band:'', gradient:'',
-  outline:false, shadow:true, align:'center', anim:'fade', spacing:0 };
+  outline:false, shadow:true, align:'center', anim:'fade', spacing:0, behind:false };
 export function newText(t0=0, templateId){
   const tpl=textTemplates.find(x=>x.id===templateId);
   const {id:_i, name:_n, sample, dur=3, ...style}=tpl||{};
@@ -94,6 +96,7 @@ function drawText(ctx,W,H,x,t){
   }
 
   if(anim==='title2'){ drawTitle2(ctx,W,H,x,age,outA,px); ctx.restore(); return; }
+  if(anim==='wall'){ drawWall(ctx,W,H,x,age,outA,px); ctx.restore(); return; }
   if(anim==='knockout'){ drawKnockout(ctx,W,H,x,age,dur,px); ctx.restore(); return; }
   const room=x.align==='left'?1-x.x:x.align==='right'?x.x:2*Math.min(x.x,1-x.x);
   const maxW=Math.max(.3,Math.min(.92,room*.96))*W;
@@ -268,6 +271,29 @@ function paintStyle(ctx,x,px,age){
     g.addColorStop(0,'#B8862B'); g.addColorStop(clamp01(p-.12),'#D4A64A'); g.addColorStop(clamp01(p),'#FFF4CF'); g.addColorStop(clamp01(p+.12),'#D4A64A'); g.addColorStop(1,'#9C6F1E');
     ctx.fillStyle=g;
   } else ctx.fillStyle=x.color||'#fff';
+}
+// Rows of the same words, alternating two colours with a thick white outline; each row
+// drops in from above 0.09 s after the previous one, then drifts sideways (alternate
+// directions) with a gentle wave. y is the centre of the block, so rows can fill the frame.
+function drawWall(ctx,W,H,x,age,outA,px){
+  const line=String(x.text).replace(/\s*\n\s*/g,' ').trim(), lh=px*1.32, rows=Math.max(1,Math.ceil(H/lh)+1);
+  const unit=line+'   ', uw=Math.max(1,ctx.measureText(unit).width), top=x.y*H-(rows*lh)/2+lh/2;
+  ctx.lineJoin='round';
+  for(let i=0;i<rows;i++){
+    const t=age-i*.09; if(t<=0) continue;
+    const e=Math.min(1,t/.35), drop=(1-easeBack(Math.min(1,e)))*-lh*1.4, a=Math.min(1,t/.12)*outA;
+    if(a<=0) continue;
+    const dir=i%2?1:-1, shift=(i*.37*uw+dir*age*W*.05)%uw, x0=-uw+((shift%uw)+uw)%uw;
+    const y=top+i*lh+drop+Math.sin(age*3.2+i*.9)*px*.05;
+    ctx.globalAlpha=a;
+    for(let gx=x0;gx<W+uw;gx+=uw){
+      ctx.save(); ctx.translate(gx,y); ctx.rotate(Math.sin(age*2.4+i+gx*.004)*.02);
+      ctx.shadowColor='rgba(0,0,0,.35)'; ctx.shadowBlur=px*.15; ctx.shadowOffsetY=px*.06;
+      ctx.lineWidth=Math.max(3,px*.17); ctx.strokeStyle='#ffffff'; ctx.strokeText(unit,0,0);
+      ctx.shadowColor='transparent'; ctx.fillStyle=i%2?(x.accent||'#2F6BFF'):(x.color||'#FF7A2F'); ctx.fillText(unit,0,0);
+      ctx.restore();
+    }
+  }
 }
 function drawLine(ctx,x,px,age,text,lx,ly,noFx){
   ctx.save();

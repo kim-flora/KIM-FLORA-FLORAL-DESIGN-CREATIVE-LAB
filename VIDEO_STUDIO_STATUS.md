@@ -76,6 +76,24 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 - Thêm 2 thanh mới ở nhóm “Hiệu ứng khung”: Tối góc (vignette) và Viền điện ảnh (khung đen trên/dưới, 30 = mỗi viền 9 % chiều cao). Vẽ sau màu, trước sticker và chữ; có trong cả xem trước lẫn xuất.
 - Giới hạn: thanh Cường độ bộ lọc giảm các thanh trượt, tối góc và viền, nhưng không giảm phần đường cong tách tông (R/B) — chỉnh trong Đường cong nếu muốn nhẹ hơn.
 
+## Điều chỉnh, lớp phủ, giảm ồn, hoàn tác (07/12)
+
+- **Điều chỉnh** (thanh trái): tab Ánh sáng · Màu sắc · HSL · Đường cong · Hiệu ứng, hiện đủ mọi thanh (không phụ thuộc chế độ Nhanh). Áp cho clip đang chọn / clip tại đầu phát, hoặc cho lớp điều chỉnh.
+- **Lớp điều chỉnh**: dải trên làn Lớp; ánh sáng/màu/hiệu ứng áp cho mọi thứ nằm dưới trong đoạn đó (vẽ lại khung bằng cùng shader màu). Mặc định phủ clip tại đầu phát; nút “Áp cho cả video”.
+- **Lớp phủ (PiP)**: chồng video hoặc ảnh lên video chính — kích thước, vị trí (kéo trên khung xem), xoay, độ đậm, bo góc, viền, hiệu ứng xuất hiện, giây bắt đầu trong tệp, âm lượng/tắt tiếng, giảm ồn. Thứ tự lớp: Lên trên / Xuống dưới / Trên cùng; các lớp trùng thời gian xếp thành nhiều hàng trên làn Lớp.
+- **Giảm tiếng ồn** cho tiếng clip, nhạc/giọng đọc và lớp phủ: lọc phổ (spectral gating) chạy nền trong Web Worker, không gửi tệp đi đâu. Nghe được ngay khi phát (Web Audio) và giống khi xuất. Đo trên tín hiệu thử (tiếng ngắt quãng + ồn trắng): ồn trong khoảng lặng giảm ~11 dB ở 60 %, ~24 dB ở 100 %; mức tiếng chính giữ nguyên (±0,6 dB). Hợp với ồn đều (quạt, máy lạnh, xì); không tách được tiếng người khác hay nhạc nền lẫn vào.
+- **Hoàn tác / Làm lại** có nhãn chữ ở đầu trang và trên thanh timeline.
+- Đã kiểm (Playwright + ffprobe): hoàn tác/làm lại, 5 tab Điều chỉnh không trùng bộ vẽ đường cong, lớp điều chỉnh làm tối khung (trung bình 126 → 67 khi Phơi sáng −60), thêm lớp phủ từ ô Media, đổi thứ tự lớp, giảm ồn chạy xong và xuất MP4 có lớp phủ + lớp điều chỉnh + tiếng lớp phủ.
+
+## Chữ sau chủ thể + Tách chủ thể (07/12)
+
+- **Tách chủ thể** (clip → mục “Tách chủ thể”): “Tự nhận chủ thể” hoặc “Khoanh chủ thể” (vẽ vòng trên khung xem). Mỗi giây 10 khung, khung giữa nội suy. Nền trơn → mô hình màu viền (nhanh, viền sát); nền rối → AI MagicTouch trên máy (cùng bộ với Chỉnh sửa ảnh), bám theo khung trước. Dữ liệu tách lưu trong IndexedDB (kho mới `masks`, DB lên version 2, các kho cũ giữ nguyên), gắn với tệp media; xóa khi tệp không còn dùng.
+- **Chữ sau chủ thể**: ô “Đặt chữ phía sau chủ thể” cho mọi chữ; mẫu mới **“Màn chữ sau chủ thể”** (các hàng chữ rơi xuống lần lượt, xen 2 màu, viền trắng, trôi ngang) tự tách chủ thể clip bên dưới khi thêm.
+- Kiểm tra viền: “Tô xanh vùng đã tách”.
+- Đã kiểm (Playwright + ffmpeg) trên clip nền trơn có chủ thể di chuyển: tách 40 khung trong ~6 giây, chữ nằm sau chủ thể ở xem trước và video xuất, đúng cả khi clip bị crop + phóng 130 %.
+- **Chưa kiểm được**: đường AI cho nền rối (mô hình chỉ có trên bản dựng Vercel, môi trường thử không tải được); trong lúc chuyển cảnh giữa 2 clip, chữ tạm nằm trên.
+- Bỏ dòng “Theo video …” trên các thẻ Mẫu; xem trước dừng ở khung cuối thay vì màn đen.
+
 ## Kiểm thử thực tế
 
 Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebGL dùng SwiftShader (phần mềm, **không có GPU**). Tệp mẫu do ffmpeg tạo (bảng màu thử, ảnh hoa có sẵn trong repo, âm sine), không dùng dữ liệu thật.

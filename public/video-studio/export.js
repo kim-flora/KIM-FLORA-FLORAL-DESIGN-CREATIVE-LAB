@@ -3,6 +3,7 @@
 import { Mp4Muxer } from './mp4-mux.js';
 import { demuxVideo, DecodeReader } from './mp4-demux.js';
 import { Assets, overlayMedia } from './overlays.js';
+import { decodeMedia, denoised, forgetAudio } from './audio-fx.js';
 import { fontFaces } from './text-fx.js';
 import { Compositor, segments, activeSegments, duration, outputSize, sourceTime, audioGainAt } from './engine.js';
 
@@ -38,23 +39,24 @@ export async function checkSupport(){
 
 const trackCache=new Map();
 function trackFor(media){ if(!trackCache.has(media.id)) trackCache.set(media.id, demuxVideo(media.blob).catch(()=>null)); return trackCache.get(media.id); }
-export function forgetMedia(id){ trackCache.delete(id); decodeCache.delete(id); }
-const decodeCache=new Map();
-async function decodeAudio(media){
-  if(decodeCache.has(media.id)) return decodeCache.get(media.id);
-  const p=(async()=>{ try{ const buf=await media.blob.arrayBuffer(); const ctx=new OfflineAudioContext(2,1,48000); return await ctx.decodeAudioData(buf); }catch{ return null; } })();
-  decodeCache.set(media.id,p); return p;
+export function forgetMedia(id){ trackCache.delete(id); forgetAudio(id); }
+// Decoded audio, noise-reduced when the item asks for it.
+async function audioFor(media,strength){
+  if(strength>0){ try{ const b=await denoised(media,strength); if(b) return b; }catch{} }
+  return decodeMedia(media);
 }
 export async function mixAudio(project,getMedia,total){
   const segs=segments(project), jobs=[];
   if(project.originalAudio) for(const s of segs){ const c=s.clip; if(c.kind==='video'&&!c.muted&&(c.volume??1)>0) jobs.push({kind:'clip',s}); }
   for(const a of project.audio) if((a.volume??1)>0&&a.start<total) jobs.push({kind:'music',a});
+  for(const o of project.overlays||[]) if(o.kind==='pip'&&!o.isImage&&!o.muted&&(o.volume??1)>0&&o.start<total) jobs.push({kind:'pip',o});
   if(!jobs.length) return null;
   const ctx=new OfflineAudioContext(2,Math.max(1,Math.ceil(total*48000)),48000);
   let any=false;
   for(const j of jobs){
-    const m=getMedia(j.kind==='clip'?j.s.clip.mediaId:j.a.mediaId); if(!m?.blob) continue;
-    const buf=await decodeAudio(m); if(!buf) continue;
+    const item=j.kind==='clip'?j.s.clip:j.kind==='pip'?j.o:j.a;
+    const m=getMedia(item.mediaId); if(!m?.blob) continue;
+    const buf=await audioFor(m,item.denoise||0); if(!buf) continue;
     const src=ctx.createBufferSource(), g=ctx.createGain(); src.buffer=buf; src.connect(g); g.connect(ctx.destination);
     if(j.kind==='clip'){
       // The gain curve is sampled from the same function the preview uses,
@@ -65,6 +67,11 @@ export async function mixAudio(project,getMedia,total){
       for(let i=0;i<n;i++) curve[i]=audioGainAt(segs,s,s.start+len*i/(n-1));
       g.gain.setValueCurveAtTime(curve,s.start,len);
       src.start(s.start, c.in); src.stop(end);
+    } else if(j.kind==='pip'){
+      const o=j.o, v=o.volume??1, end=Math.min(total,o.end,o.start+Math.max(0,buf.duration-(o.in||0))); if(end<=o.start) continue;
+      const fade=o.anim==='none'?0:Math.min(.3,(end-o.start)/2);
+      g.gain.setValueAtTime(fade?0:v,o.start); if(fade){ g.gain.linearRampToValueAtTime(v,o.start+fade); g.gain.setValueAtTime(v,end-fade); g.gain.linearRampToValueAtTime(0,end); }
+      src.start(o.start,o.in||0); src.stop(end);
     } else {
       const a=j.a, v=a.volume??1, end=Math.min(total,a.start+(a.out-a.in));
       if(end<=a.start) continue;
@@ -107,7 +114,7 @@ class SeekReader { // fallback for files WebCodecs cannot demux/decode
  * @param opts {project, getMedia, presets, onProgress(fraction, label), signal, mode:'auto'|'seek'}
  * @returns {blob, info}
  */
-export async function exportVideo({project, getMedia, presets, onProgress=()=>{}, signal, mode='auto'}){
+export async function exportVideo({project, getMedia, presets, onProgress=()=>{}, signal, mode='auto', masks=null}){
   const plan=exportPlan(project), {W,H,fps}=plan, total=plan.duration;
   if(!project.clips.length||total<=0) throw Error('Chưa có clip nào trên timeline.');
   if(typeof VideoEncoder==='undefined') throw Error('Trình duyệt này chưa hỗ trợ WebCodecs. Hãy dùng Chrome hoặc Edge bản mới trên máy tính.');
@@ -127,7 +134,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   let encErr=null;
   const venc=new VideoEncoder({output:(c,m)=>muxer.addVideoChunk(c,m), error:e=>encErr=e});
   venc.configure(vcfg);
-  const comp=new Compositor(); comp.presets=presets;
+  const comp=new Compositor(); comp.presets=presets; comp.masks=masks;
   const assets=new Assets(getMedia); await assets.preload(overlayMedia(project.overlays)); comp.assets=assets;
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H;
   const ctx=canvas.getContext('2d',{alpha:false});
@@ -144,14 +151,23 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
       abortCheck(); if(encErr) throw encErr;
       const t=(k+.5)/fps, act=activeSegments(project,t), layers=[];
       // Close sources of clips that have finished.
-      for(const [id,r] of readers) if(!act.some(s=>s.clip.id===id)){ r.close(); readers.delete(id); }
+      for(const [id,r] of readers){ const pip=id.startsWith('pip#')?(project.overlays||[]).find(o=>'pip#'+o.id===id):null;
+        if(pip?t>=pip.start&&t<pip.end:act.some(s=>s.clip.id===id)) continue; r.close(); readers.delete(id); }
       for(const seg of act){
         const st=sourceTime(seg,t);
         let r=readers.get(seg.clip.id); if(!r){ r=await openReader(seg,st); readers.set(seg.clip.id,r); }
         const f=await r.frameAt(st); usedModes.add(r.mode);
         layers.push({seg,src:f.img,sw:f.w,sh:f.h,rot:f.rot});
       }
-      comp.compose(ctx,W,H,project,layers,t);
+      const pips=new Map();
+      for(const o of (project.overlays||[])) if(o.kind==='pip'&&!o.isImage&&t>=o.start&&t<o.end){
+        const key='pip#'+o.id, m=getMedia(o.mediaId); if(!m?.url) continue;
+        const st=Math.max(0,(o.in||0)+(t-o.start));
+        let r=readers.get(key); if(!r){ const track=mode==='seek'?null:await trackFor(m); r=track?new DecodeReader(track,st,signal):new SeekReader(m.url); readers.set(key,r); }
+        if(m.duration&&st>m.duration-.02) { const f=r.last; if(f) pips.set(o.id,f); continue; }
+        const f=await r.frameAt(st); usedModes.add(r.mode); r.last={src:f.img,sw:f.w,sh:f.h,rot:f.rot}; pips.set(o.id,r.last);
+      }
+      comp.compose(ctx,W,H,project,layers,t,{},pips);
       const vf=new VideoFrame(canvas,{timestamp:Math.round(k*frameDur),duration:Math.round(frameDur)});
       venc.encode(vf,{keyFrame:k%gop===0}); vf.close();
       if(venc.encodeQueueSize>8) await new Promise(r=>{ const tick=()=>venc.encodeQueueSize<=4||encErr?r():setTimeout(tick,4); tick(); });
@@ -199,7 +215,12 @@ export async function captureFrame({project,getMedia,presets,t}){
       const r=seg.clip.kind==='image'?new ImageReader(m.blob):new SeekReader(m.url); readers.push(r);
       const f=await r.frameAt(sourceTime(seg,t)); layers.push({seg,src:f.img,sw:f.w,sh:f.h,rot:f.rot});
     }
-    comp.compose(ctx,W,H,project,layers,t);
+    const pips=new Map();
+    for(const o of (project.overlays||[])) if(o.kind==='pip'&&!o.isImage&&t>=o.start&&t<o.end){
+      const m=getMedia(o.mediaId); if(!m?.url) continue; const r=new SeekReader(m.url); readers.push(r);
+      const f=await r.frameAt(Math.min(Math.max(0,(o.in||0)+(t-o.start)),Math.max(0,(m.duration||1e9)-.05))); pips.set(o.id,{src:f.img,sw:f.w,sh:f.h,rot:f.rot});
+    }
+    comp.compose(ctx,W,H,project,layers,t,{},pips);
     return await new Promise(r=>canvas.toBlob(r,'image/png'));
   } finally { readers.forEach(r=>r.close()); assets.clear(); }
 }

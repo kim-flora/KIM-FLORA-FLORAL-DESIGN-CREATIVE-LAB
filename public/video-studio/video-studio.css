@@ -316,3 +316,14 @@
 .vs-trans:disabled{opacity:.45;cursor:not-allowed}
 .vs-empty-note{background:#FBF7F0;border:1px dashed var(--line);border-radius:10px;padding:8px 10px;margin:6px 0 10px;font-size:12.5px}
 .vs-empty-note p{margin:4px 0}
+
+/* ---- 07/12: undo in header, layers (PiP, adjustment), Điều chỉnh library ---- */
+.vs-hist{display:flex;gap:4px}
+.vs-hist .vs-btn:disabled{opacity:.4}
+.vs-tl-bar .vs-tool[data-hist]:disabled{opacity:.35;cursor:default}
+.vs-tile-add.pip{background:#7C5CBF}
+.vs-item.overlay.k-pip{background:#3E63DD}
+.vs-item.overlay.k-adjust{background:#B7791F}
+.vs-order{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 8px;font-size:12px;color:var(--muted)}
+.vs-order span{margin-right:auto}
+.vs-lib .vs-subtabs{position:sticky;top:-1px;background:#fff;z-index:2;flex-wrap:wrap}

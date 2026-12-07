@@ -5,7 +5,7 @@ import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, font
 import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys } from './color.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
-import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, pipAnims, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinCanvas, overlayMedia, overlayBox } from './overlays.js';
+import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, pipAnims, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinGroups, builtinCanvas, overlayMedia, overlayBox } from './overlays.js';
 import { denoisedNow, denoiseProgress, denoiseStep } from './audio-fx.js';
 import { Subjects, FPS as MASK_FPS } from './subject.js';
 
@@ -418,6 +418,13 @@ class VideoStudio {
       ${card(6,'Doodle vlog','','Tự vẽ viền trắng theo cây, nhà, bình hoa – nét hiện dần đúng thứ tự bạn vẽ. Chữ viết tay, sticker hoa và hình chạy ngang.',
         `<button type="button" class="vs-btn primary" data-act="addDoodle">✎ Vẽ viền tay</button><button type="button" class="vs-btn" data-template="handwrite">+ Chữ viết tay</button><button type="button" class="vs-btn" data-act="addRunner">+ Sticker chạy ngang</button><button type="button" class="vs-btn" data-act="addFlowers">+ Rải sticker hoa</button>`)}`;
   }
+  // Built-in stickers grouped (Hoa & lá, Dễ thương…) with a filter row; thumbnails are cached.
+  stickerThumb(k){ (this.thumbs??=new Map()); if(!this.thumbs.has(k)) this.thumbs.set(k,builtinCanvas(k).toDataURL()); return this.thumbs.get(k); }
+  stickerPicker(attr,current=null,small=false){
+    const g=this.stickerGroup||'all', groups=builtinGroups.filter(([id])=>g==='all'||id===g);
+    return `<div class="vs-chips" role="group" aria-label="Nhóm sticker">${[['all','Tất cả'],...builtinGroups.map(([id,l])=>[id,l])].map(([id,l])=>`<button type="button" data-sticker-group="${id}" aria-pressed="${g===id}">${l}</button>`).join('')}</div>
+      ${groups.map(([,l,ids])=>`${g==='all'?`<h5 class="vs-h5">${l}</h5>`:''}<div class="vs-sticker-grid ${small?'sm':''}" role="group" aria-label="${l}">${ids.map(k=>`<button type="button" ${attr}="${k}" ${current!=null?`aria-pressed="${current===k}"`:''} title="${esc(builtinStickers[k])}"><img alt="" loading="lazy" src="${this.stickerThumb(k)}"><span>${esc(builtinStickers[k])}</span></button>`).join('')}</div>`).join('')}`;
+  }
   overlayLabel(x){
     return x.kind==='wheel'?'◎ Vòng icon ('+x.icons.length+')':x.kind==='doodle'?'✎ Vẽ tay':x.kind==='outro'?'◯ Kết thúc':x.kind==='adjust'?'☀ Lớp điều chỉnh'
       :x.kind==='pip'?'⧉ '+esc(this.media.get(x.mediaId)?.name||'Lớp phủ'):'▣ '+esc(x.builtin?builtinStickers[x.builtin]:this.media.get(x.mediaId)?.name||'Ảnh');
@@ -517,7 +524,7 @@ class VideoStudio {
       const m=this.media.get(o.mediaId), thumb=o.builtin?builtinCanvas(o.builtin).toDataURL():m?.thumb;
       editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${thumb?`background-image:url('${thumb}')`:''}"></div><span>${esc(o.builtin?builtinStickers[o.builtin]:m?.name||'Ảnh')}</span></div>
         <h4 class="vs-h4">Hình sticker</h4>
-        <div class="vs-sticker-grid sm" role="group" aria-label="Đổi hình sticker">${Object.entries(builtinStickers).map(([k,l])=>`<button type="button" data-swap-builtin="${k}" aria-pressed="${o.builtin===k}" title="${l}"><img src="${builtinCanvas(k).toDataURL()}" alt=""><span>${l}</span></button>`).join('')}</div>
+        ${this.stickerPicker('data-swap-builtin',o.builtin,true)}
         <button type="button" class="vs-btn sm" data-act="replaceSticker">🖼 Dùng ảnh của bạn…</button>
         <p class="vs-note">Ảnh PNG nền trong suốt (logo, xe đạp, nhân vật…) chạy đẹp nhất.</p>
         <label class="vs-field">Di chuyển<select data-ov="move">${Object.entries(stickerMoves).map(([k,l])=>`<option value="${k}" ${(o.move?.kind||'none')===k?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -544,7 +551,7 @@ class VideoStudio {
       <h4 class="vs-h4">Lớp phủ & lớp điều chỉnh</h4>
       <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="pickPip">⧉ + Lớp phủ video/ảnh</button><button type="button" class="vs-btn" data-act="addAdjust">☀ + Lớp điều chỉnh</button></div>
       
-      <div class="vs-sticker-grid">${Object.entries(builtinStickers).map(([k,l])=>`<button type="button" data-builtin="${k}" title="Thêm sticker ${l}"><img alt="" src="${builtinCanvas(k).toDataURL()}"><span>${l}</span></button>`).join('')}</div>
+      ${this.stickerPicker('data-builtin')}
       ${p.overlays.length?`<h4 class="vs-h4">Lớp trong video</h4><ul class="vs-list">${list}</ul>`:'<p class="vs-note">Chưa có lớp nào.</p>'}`;
   }
   // Start time for a new layer of the given length: at the playhead, but never past the
@@ -923,6 +930,7 @@ class VideoStudio {
       if(b.dataset.ctab){ this.ctab=b.dataset.ctab; return this.renderInspector(); }
       if(b.dataset.lib&&!b.closest('.vs-rail')){ this.lib=b.dataset.lib; return this.renderLibrary(); }
       if(b.dataset.addPip){ return this.addPip(b.dataset.addPip); }
+      if(b.dataset.stickerGroup){ this.stickerGroup=b.dataset.stickerGroup; this.renderLibrary(); return this.renderInspector(); }
       if(b.dataset.swapBuiltin){ const o=this.find(); if(o?.kind==='image') return this.change(()=>{ o.builtin=b.dataset.swapBuiltin; o.mediaId=null; }); return; }
       if(b.dataset.adjtab){ this.adjTab=b.dataset.adjtab; return this.renderLibrary(); }
       if(b.dataset.add){ return this.addToTimeline(b.dataset.add); }

@@ -146,3 +146,10 @@ Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebG
 - **Mắt to**: phóng to cục bộ quanh tròng mắt. Vị trí mắt lấy từ MediaPipe FaceLandmarker (`/selection-ai/face_landmarker.task`, tải lúc build, không bắt buộc). Nếu không tải được mô hình, tab hiện thông báo và chỉ mắt to bị tắt.
 - Đã kiểm chứng tự động: độ nhiễu vùng má giảm (std 3,88 → 2,67 ở mức tự nhiên), nền ngoài da không đổi, độ tương phản mép mắt giữ nguyên, phép phóng mắt hoạt động với vị trí mắt cho sẵn, xuất video không lỗi.
 - **Chưa kiểm chứng**: nhận diện khuôn mặt thật (môi trường thử không có mạng để tải mô hình); hiệu quả trên da thật, nhiều kiểu ánh sáng và tông da tối/rất sáng (mặt nạ YCbCr có thể bắt nhầm gỗ, tường màu be).
+
+## Bộ lọc màu trong và rõ hơn (07/12)
+
+- Các preset cũ hầu hết kéo vùng sáng xuống nên nền trắng/xám của ảnh hoa chỉ còn ~205/255, nhìn mờ và giống nhau. Đã chỉnh lại 12 preset (trừ "Điện ảnh (Cinematic Film)" dựng theo clip mẫu): mỗi preset có điểm trắng thật (~235–250), điểm đen rõ, và một tính cách riêng (trắng trong, tối sâu, pastel, Hàn sáng mềm, trầm fine art, teal-orange…).
+- Ô bộ lọc hiện ảnh thu nhỏ của chính clip đã áp preset (thay cho ô màu chung chung).
+- Sửa lỗi: chọn preset có đường cong (Cinematic Film, Hoa Pastel) rồi đổi sang preset khác vẫn giữ đường cong cũ. Giờ đường cong của preset trước được bỏ, trừ khi người dùng đã tự sửa.
+- Đo trên 4 ảnh floral-proofs; chưa thử trên video quay thật (đèn vàng, ngược sáng).

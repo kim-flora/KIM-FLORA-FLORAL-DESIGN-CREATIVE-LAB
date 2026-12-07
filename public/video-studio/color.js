@@ -34,28 +34,31 @@ export const emptyColor = () => ({presetId:null, intensity:100, adj:emptyAdjust(
 // They never touch geometry, and every value can be refined afterwards.
 const P = (id,name,note,v,hsl={}) => ({id,name,note,values:v,hsl});
 export const builtInPresets = [
-  P('douyin-white','Douyin Natural White','Trắng tự nhiên, không ám vàng; vùng sáng giữ chi tiết cánh hoa.',
-    {light:6,contrast:8,highlights:-18,shadows:10,whites:8,blacks:-4,temp:-8,vibrance:8,sat:-4,clarity:6},
-    {orange:{h:0,s:-10,l:6},yellow:{h:0,s:-15,l:0}}),
-  P('douyin-dark','Douyin Soft Dark','Nền tối nhẹ có chiều sâu, hoa sáng rõ; không đẩy đen quá mức.',
-    {light:-6,contrast:12,highlights:-10,shadows:-6,whites:10,blacks:-10,temp:-6,vibrance:10,clarity:8},
-    {orange:{h:0,s:-8,l:8},yellow:{h:0,s:-12,l:0}}),
-  // Retuned 07/12 at the user's request: the old matte curve lifted blacks to ~62 on the floral proofs
-  // looked hazy. Now: clear image with only a slight fade, muted "dusty" colours, neutral (not yellow)
-  // highlights, faintly cool shadows, desaturated yellows/greens and a light vignette.
+  // Retuned 07/12 at the user's request ("mờ như chụp điện thoại dỏm"): most presets pulled highlights
+  // down, which left the white/grey backgrounds of floral shots at ~205 and the image looked hazy and
+  // samey. Now every look keeps a real white point (~235-250) and black point, and each has its own character.
+  P('douyin-white','Douyin Natural White','Trắng trong, sạch, không ám vàng; màu hoa tươi.',
+    {light:8,contrast:10,shadows:6,whites:14,blacks:-8,temp:-6,vibrance:14,clarity:10,sharpen:8,highlights:-6},{orange:{h:0,s:-6,l:4},yellow:{h:0,s:-15,l:0}}),
+  P('douyin-dark','Douyin Soft Dark','Nền tối sâu, hoa rực, có chiều sâu.',
+    {light:-8,contrast:18,highlights:-4,shadows:-14,whites:18,blacks:-16,temp:-4,vibrance:16,clarity:12,vignette:18},{orange:{h:0,s:0,l:6}}),
   {...P('pastel-airy','Hoa Pastel Douyin','Trong, màu dịu hơi cổ điển, trắng trung tính không ám vàng, bóng hơi lạnh.',
-    {light:2,contrast:8,highlights:-14,shadows:2,temp:-5,vibrance:4,sat:-16,clarity:8,vignette:12},
-    {orange:{h:0,s:-6,l:4},yellow:{h:0,s:-25,l:0},green:{h:0,s:-22,l:-4}}),
-    curves:{master:[[0,30],[50,55],[128,128],[200,206],[255,244]],r:[[0,0],[64,59],[255,255]],g:[[0,2],[64,65],[255,255]],b:[[0,10],[64,71],[192,193],[255,255]]}},
-  P('true-color','True Color','Chỉnh tối thiểu để giữ màu hàng thật.',{contrast:4,highlights:-8,shadows:6,vibrance:4}),
-  P('korean-soft','Korean Soft','Sáng, mềm, tương phản thấp.',
-    {light:10,contrast:-10,highlights:-15,shadows:14,blacks:8,sat:-8,temp:-3,tint:3,clarity:-8},{orange:{h:0,s:0,l:6}}),
-  P('clean-product','Clean Product','Nền sạch, sản phẩm nét rõ.',{light:8,contrast:10,highlights:-10,whites:14,blacks:-6,temp:-6,vibrance:6,sharpen:12}),
-  P('fine-art','Fine Art','Trầm, bão hòa thấp, đen hơi nâng.',{light:-4,contrast:6,highlights:-20,shadows:4,blacks:6,sat:-12,temp:4,clarity:10}),
-  P('soft-pastel','Soft Pastel','Sáng nhạt, màu phấn.',{light:12,contrast:-16,highlights:-12,blacks:12,sat:-18,vibrance:6,tint:4}),
-  P('cinematic-neutral','Cinematic Neutral','Trung tính, giảm bão hòa, giữ vùng sáng.',{contrast:10,highlights:-16,shadows:6,whites:-6,blacks:-6,sat:-10,temp:-4,tint:-2,clarity:6}),
-  P('dark-background','Dark Background','Nền tối sâu, chủ thể nổi.',{light:-10,contrast:14,highlights:-6,shadows:-10,whites:12,blacks:-14,vibrance:8,clarity:8}),
-  P('christmas','Christmas','Đỏ và xanh lá đậm hơn, ấm nhẹ.',{contrast:10,highlights:-10,temp:6,vibrance:8},{red:{h:0,s:12,l:0},green:{h:0,s:8,l:-6}}),
+    {light:6,contrast:8,shadows:2,whites:18,temp:-5,vibrance:6,sat:-16,clarity:8,vignette:10},{orange:{h:0,s:-6,l:4},yellow:{h:0,s:-25,l:0},green:{h:0,s:-22,l:-4}}), curves:{master:[[0,24],[50,50],[128,128],[200,210],[255,252]],r:[[0,0],[64,59],[255,255]],g:[[0,2],[64,65],[255,255]],b:[[0,10],[64,71],[192,193],[255,255]]}},
+  P('true-color','True Color','Giữ màu thật, chỉ làm trong và rõ hơn.',
+    {contrast:8,whites:14,blacks:-6,vibrance:6,clarity:6}),
+  P('korean-soft','Korean Soft','Sáng, mềm, nhẹ nhàng mà không xám.',
+    {light:12,contrast:-4,shadows:16,whites:16,blacks:4,sat:-6,temp:-4,tint:3,clarity:-4,vibrance:6},{orange:{h:0,s:-4,l:6}}),
+  P('clean-product','Clean Product','Nền trắng sạch, sản phẩm nét rõ.',
+    {light:8,contrast:12,whites:16,blacks:-8,temp:-6,vibrance:8,clarity:8,sharpen:14}),
+  P('fine-art','Fine Art','Trầm, giảm màu, tương phản sâu, tối góc nhẹ.',
+    {light:-6,contrast:14,highlights:-6,shadows:-8,whites:8,blacks:-10,sat:-24,temp:2,clarity:14,vignette:16},{green:{h:0,s:-15,l:-4}}),
+  P('soft-pastel','Soft Pastel','Rất sáng, màu phấn dịu.',
+    {light:14,contrast:-8,whites:18,blacks:10,sat:-20,vibrance:10,tint:5,temp:-3}),
+  {...P('cinematic-neutral','Cinematic Neutral','Tương phản điện ảnh, bóng xanh ngọc nhẹ, da ấm.',
+    {contrast:16,shadows:-6,whites:12,blacks:-12,sat:-10,vibrance:6,clarity:10,vignette:12},{orange:{h:0,s:4,l:2},blue:{h:0,s:8,l:0}}), curves:{master:[[0,0],[255,255]],r:[[0,0],[64,58],[192,196],[255,255]],g:[[0,0],[64,64],[255,255]],b:[[0,0],[64,72],[192,190],[255,255]]}},
+  P('dark-background','Dark Background','Nền tối hẳn, chủ thể nổi bật.',
+    {light:-10,contrast:20,shadows:-16,whites:16,blacks:-20,vibrance:14,clarity:12,vignette:24}),
+  P('christmas','Christmas','Đỏ và xanh lá đậm, sạch, ấm nhẹ.',
+    {contrast:14,whites:14,blacks:-8,temp:4,vibrance:10,clarity:8},{red:{h:0,s:18,l:-2},green:{h:0,s:14,l:-6}}),
   // Cinematic film look, fitted to a CapCut reference grade (brightness 5, contrast 5, clarity 15,
   // shadows -5, temp -5, vignette 10, teal-orange filter 80, Dunkirk filter 60, cinematic frame 30).
   // Fitted on matching before/after frames: darker mids, highlights held back, lower saturation,
@@ -63,7 +66,8 @@ export const builtInPresets = [
   {...P('cine-film','Điện ảnh (Cinematic Film)','Tông phim: trầm, giảm bão hòa, bóng xanh ngọc, sáng ngả vàng, tối góc và viền đen trên/dưới.',
     {light:3,contrast:9,shadows:-17,whites:-53,gamma:-45,temp:9,tint:-12,sat:-40,clarity:10,vignette:38,letterbox:30}),
     curves:{master:[[0,0],[255,255]],r:[[0,0],[64,55],[192,204],[255,255]],g:[[0,0],[255,255]],b:[[0,0],[64,69],[192,183],[255,255]]}},
-  P('nail-closeup','Nail Close-up','Cận cảnh nail: nét bề mặt, da tay sáng đều.',{light:6,contrast:6,highlights:-12,temp:-4,vibrance:6,clarity:8,sharpen:18},{orange:{h:0,s:-6,l:6}})
+  P('nail-closeup','Nail Close-up','Cận cảnh nail: sáng, nét bề mặt, da tay đều màu.',
+    {light:6,contrast:8,whites:14,blacks:-6,temp:-4,vibrance:8,clarity:10,sharpen:18},{orange:{h:0,s:-6,l:6}})
 ];
 
 // Effective settings = preset × intensity + user adjustments.

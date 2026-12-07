@@ -2,7 +2,7 @@
 import * as Store from './store.js';
 import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime, transitions, geoAt, motionPresets, keyFields } from './engine.js';
 import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames, textBox } from './text-fx.js';
-import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys, beautyKeys } from './color.js';
+import { builtInPresets, ColorRenderer, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys, beautyKeys } from './color.js';
 import { Faces, faceState, onFaceState } from './beauty.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
@@ -282,6 +282,7 @@ class VideoStudio {
     const c=this.colorTargetFor(); if(!c) return '<h3 class="vs-h">Bộ lọc màu</h3><p class="vs-hint">Chưa có clip.</p>';
     this.colorClip=c.id;
     const col=c.color, preset=this.presets.find(p=>p.id===col.presetId);
+    queueMicrotask(()=>this.filterThumbs(c));
     return `<h3 class="vs-h">Bộ lọc màu</h3>
       <div class="vs-filter-grid">
         <button type="button" class="vs-filter ${!col.presetId?'on':''}" data-preset=""><span>Gốc</span></button>
@@ -290,6 +291,24 @@ class VideoStudio {
       ${preset?this.slider('intensity','Cường độ',col.intensity,0,100,1,'%','data-intensity'):''}
       <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="colorAll">Áp cho mọi clip</button><button type="button" class="vs-btn" data-act="resetColor">Về màu gốc</button></div>
       `;
+  }
+  // Each filter tile shows the clip's own thumbnail graded with that preset (not a stock swatch),
+  // so the looks can be compared on the real footage. Cached per media + preset.
+  async filterThumbs(c){
+    const m=this.media.get(c.mediaId); if(!m?.thumb) return;
+    const img=new Image(); img.src=m.thumb; try{ await img.decode(); }catch{ return; }
+    (this.filterCache??=new Map()); this.filterRenderer??=new ColorRenderer();
+    const W=img.naturalWidth, H=img.naturalHeight;
+    for(const b of this.root.querySelectorAll('#vsLib .vs-filter[data-preset]')){
+      const id=b.dataset.preset, pr=this.presets.find(p=>p.id===id), key=m.id+'|'+id+'|'+(pr?JSON.stringify([pr.values,pr.hsl,pr.curves]):'');
+      if(!this.filterCache.has(key)){
+        let url=m.thumb;
+        if(pr){ const col={presetId:id,intensity:100,adj:emptyAdjust()}; if(pr.curves) col.adj.curves=structuredClone(pr.curves);
+          try{ url=this.filterRenderer.render(img,W,H,W,H,effectiveSettings(col,this.presets),{fit:'fill'}).toDataURL('image/jpeg',.8); }catch{ continue; } }
+        this.filterCache.set(key,url);
+      }
+      b.style.background=`center/cover no-repeat url('${this.filterCache.get(key)}')`; b.classList.add('has-img');
+    }
   }
   // CapCut-style "Điều chỉnh": every light/colour control, grouped in tabs, for the
   // selected clip / clip at the playhead, or for an adjustment layer.
@@ -1031,7 +1050,15 @@ class VideoStudio {
   }
   setPreset(id){
     const c=this.colorTarget(); if(!c) return;
-    this.change(()=>{ c.color.presetId=id; c.color.intensity=100; const pr=this.presets.find(p=>p.id===id); if(pr?.curves) c.color.adj.curves=structuredClone(pr.curves); });
+    this.change(()=>{
+      const old=this.presets.find(p=>p.id===c.color.presetId), pr=this.presets.find(p=>p.id===id);
+      // Curves belong to the preset that set them: switching to a preset without curves must not keep
+      // the previous preset's curves (e.g. the film split tone). Curves the user edited are kept.
+      const fromOld=old?.curves&&JSON.stringify(c.color.adj.curves)===JSON.stringify(old.curves);
+      c.color.presetId=id; c.color.intensity=100;
+      if(pr?.curves) c.color.adj.curves=structuredClone(pr.curves);
+      else if(fromOld) c.color.adj.curves=emptyAdjust().curves;
+    });
   }
   async action(act,btn){
     const p=this.project, c=this.sel?.type==='clip'?this.find():null;

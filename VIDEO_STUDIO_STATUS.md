@@ -61,6 +61,15 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 | Đồng bộ đám mây, liên kết project_id với Dự án của Lab | CHƯA LÀM | Dữ liệu hiện chỉ nằm trong trình duyệt của máy đang dùng. |
 | Hàng loạt, reverse, speed ramp, ASR/TTS/dịch, avatar AI | CHƯA LÀM | Thuộc GĐ2–GĐ3; AI cần duyệt nhà cung cấp và chi phí. |
 
+## Bố cục (07/12, theo yêu cầu “sắp xếp như CapCut”)
+
+- Editor vừa một màn hình (không cuộn trang trên máy tính): đầu trang · thư viện trái · khung xem giữa · thuộc tính phải · timeline đáy (kéo đổi chiều cao, nhớ lựa chọn).
+- Thư viện trái có thanh dọc: Media (lưới ô hình, kéo thả xuống timeline) · Âm thanh · Chữ · Sticker · Chuyển cảnh · Bộ lọc · Mẫu.
+- Bảng phải đổi theo mục đang chọn: clip (tab Cơ bản / Màu, chia nhóm Cắt & tốc độ · Khung hình · Chuyển động · Crop · Vào/ra), chữ, lớp, nhạc; không chọn gì thì là thiết lập dự án.
+- Timeline: thanh công cụ (hoàn tác, tách, xóa, nhân bản, đóng băng, thu phóng), làn trống có gợi ý bấm để thêm.
+- Xuất video mở trong hộp thoại (Esc để đóng).
+- Đã kiểm qua giao diện ở 1600×900: chuyển thư viện, chọn clip/chữ, bộ lọc, chuyển cảnh, kéo thả media vào đầu timeline, kéo đổi cao timeline, xuất trong hộp thoại; không có lỗi JavaScript. Chưa kiểm trên màn hình nhỏ hơn 1300 px và trên điện thoại.
+
 ## Kiểm thử thực tế
 
 Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebGL dùng SwiftShader (phần mềm, **không có GPU**). Tệp mẫu do ffmpeg tạo (bảng màu thử, ảnh hoa có sẵn trong repo, âm sine), không dùng dữ liệu thật.

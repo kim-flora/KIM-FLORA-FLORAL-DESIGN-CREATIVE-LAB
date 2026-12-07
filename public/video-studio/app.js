@@ -2,7 +2,8 @@
 import * as Store from './store.js';
 import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime, transitions, geoAt, motionPresets, keyFields } from './engine.js';
 import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames, textBox } from './text-fx.js';
-import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys } from './color.js';
+import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys, beautyKeys } from './color.js';
+import { Faces, faceState, onFaceState } from './beauty.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
 import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, pipAnims, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinGroups, builtinCanvas, overlayMedia, overlayBox } from './overlays.js';
@@ -49,6 +50,8 @@ class VideoStudio {
     this.compositor.assets=new Assets(id=>this.media.get(id),()=>{ if(!this.player.playing) this.player.draw(); });
     this.subjects=new Subjects(id=>this.media.get(id),()=>{ if(!this.player.playing) this.player.draw(); });
     this.compositor.masks=(id,st)=>this.subjects.mask(id,st);
+    this.compositor.faces=new Faces(()=>{ if(!this.player.playing) this.player.draw(); });
+    onFaceState(()=>{ if(this.lib==='adjust') this.renderLibrary(); });
     let id; try{ id=localStorage.getItem(LAST); }catch{}
     const list=await Store.listProjects().catch(e=>{ this.toast('Không mở được kho dự án video: '+e.message,'error'); return []; });
     const p=list.find(x=>x.id===id)||list[0];
@@ -291,13 +294,20 @@ class VideoStudio {
   // CapCut-style "Điều chỉnh": every light/colour control, grouped in tabs, for the
   // selected clip / clip at the playhead, or for an adjustment layer.
   libAdjust(){
-    const c=this.colorTargetFor(), tabs=[['light','Ánh sáng'],['color','Màu sắc'],['hsl','HSL'],['curve','Đường cong'],['fx','Hiệu ứng']];
+    const c=this.colorTargetFor(), tabs=[['beauty','Làm đẹp'],['light','Ánh sáng'],['color','Màu sắc'],['hsl','HSL'],['curve','Đường cong'],['fx','Hiệu ứng']];
     const add=`<button type="button" class="vs-btn sm" data-act="addAdjust" title="Một dải trên làn Lớp: chỉnh màu cho mọi clip bên dưới trong đoạn thời gian đó">+ Lớp điều chỉnh</button>`;
     if(!c) return `<div class="vs-lib-head"><h3 class="vs-h">Điều chỉnh</h3></div><p class="vs-hint">Chưa có clip.</p>`;
     return `<div class="vs-lib-head"><h3 class="vs-h">Điều chỉnh</h3>${add}</div>
       
       <div class="vs-subtabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" data-adjtab="${k}" aria-selected="${this.adjTab===k}">${l}</button>`).join('')}</div>
       ${this.panelColor({tab:this.adjTab,target:c})}`;
+  }
+  faceNote(eff){
+    if(!(eff.eyeBig>0)) return '';
+    const st=faceState();
+    return st==='loading'?'<p class="vs-note">Đang tải bộ nhận diện khuôn mặt (lần đầu mất vài giây)…</p>'
+      :st==='unavailable'?'<p class="vs-note warn">Chưa dùng được “Mắt to”: không tải được bộ nhận diện khuôn mặt. Mịn da và sáng da vẫn dùng được.</p>'
+      :'<p class="vs-note">Mắt to chỉ áp khi nhìn thấy khuôn mặt (chính diện hoặc hơi nghiêng).</p>';
   }
   // ----- right: properties of the selected item (like CapCut) -----
   renderInspector(){
@@ -651,7 +661,7 @@ class VideoStudio {
     this.colorClip=c.id;
     const tab=opts.tab, all=!!tab, show=k=>!tab||tab===k, adv=all?'':'data-adv', isLayer=c.kind==='adjust';
     const col=c.color, eff=effectiveSettings(col,this.presets), preset=this.presets.find(p=>p.id===col.presetId);
-    const group=(title,keys)=>`<h4 class="vs-h4">${title}</h4>`+keys.map(k=>this.slider(k,sliderLabels[k],Math.round(eff[k]),k==='letterbox'?0:-100,100,1,'',`data-color ${all||quickSliders.includes(k)?'':'data-adv'}`)).join('');
+    const group=(title,keys)=>`<h4 class="vs-h4">${title}</h4>`+keys.map(k=>this.slider(k,sliderLabels[k],Math.round(eff[k]),k==='letterbox'||beautyKeys.includes(k)?0:-100,100,1,'',`data-color ${all||quickSliders.includes(k)?'':'data-adv'}`)).join('');
     const h=eff.hsl[this.hslKey];
     return `${tab?'':`<h3 class="vs-h">Màu · ${esc(this.targetName(c))}</h3>`}
       <p class="vs-sub">Bộ lọc: <b>${esc(preset?.name||'Gốc')}</b> · <button type="button" class="vs-link" data-act="showFilters">đổi bộ lọc</button></p>
@@ -664,6 +674,7 @@ class VideoStudio {
         <button type="button" class="vs-btn" data-hold="before">Giữ để xem gốc</button>
         <label class="vs-check"><input type="checkbox" id="vsSplit" ${this.player.view.split>=0?'checked':''}> Chia đôi trước/sau</label>
       </div>
+      ${show('beauty')?`<div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="beautyNatural" title="Mịn da 40 · Sáng da 15 · Mắt to 20">✦ Đẹp tự nhiên</button><button type="button" class="vs-btn" data-act="beautyOff">Tắt làm đẹp</button></div>`+group('Làm đẹp',beautyKeys)+this.faceNote(eff):''}
       ${show('light')?group('Ánh sáng',toneKeys)+group('Chi tiết',detailKeys):''}${show('color')?group('Màu sắc',colorKeys):''}${show('fx')?group('Hiệu ứng khung',effectKeys):''}
       ${show('hsl')?`<div ${adv}>
         <h4 class="vs-h4">HSL theo dải màu</h4>
@@ -1100,6 +1111,8 @@ class VideoStudio {
       case 'pasteColor': { const t=this.colorTarget(); if(t&&this.clipColor) this.change(()=>t.color=structuredClone(this.clipColor)); return; }
       case 'colorAll': { const t=this.colorTarget(); if(!t) return; if(!confirm('Áp thiết lập màu này cho mọi clip? Có thể hoàn tác bằng Ctrl+Z.')) return;
         this.change(()=>p.clips.forEach(x=>x.color=structuredClone(t.color))); return this.toast('Đã áp màu cho '+p.clips.length+' clip. Hãy xem lại từng clip vì ánh sáng mỗi cảnh khác nhau.'); }
+      case 'beautyNatural': case 'beautyOff': { const t=this.colorTarget(); if(!t) return; const on=act==='beautyNatural';
+        this.change(()=>{ t.color.adj.skinSmooth=on?40:0; t.color.adj.skinBright=on?15:0; t.color.adj.eyeBig=on?20:0; }); return; }
       case 'resetColor': { const t=this.colorTarget(); if(t) this.change(()=>t.color=emptyColor()); return; }
       case 'resetCurve': { const t=this.colorTarget(); if(t) this.change(()=>t.color.adj.curves[this.curveCh]=[[0,0],[255,255]]); return; }
       case 'savePreset': return this.savePreset();
@@ -1230,7 +1243,7 @@ class VideoStudio {
     try{
       const project=structuredClone(this.project);
       for(const c of project.clips) if(c.kind==='video'&&this.subjects.set(c.mediaId)===undefined) await this.subjects.loading.get(c.mediaId);
-      const {blob,info}=await exportVideo({project,getMedia:id=>this.media.get(id),presets:this.presets,signal:ctrl.signal,masks:(id,st)=>this.subjects.mask(id,st),
+      const {blob,info}=await exportVideo({project,getMedia:id=>this.media.get(id),presets:this.presets,signal:ctrl.signal,masks:(id,st)=>this.subjects.mask(id,st),faces:project.clips.some(c=>effectiveSettings(c.color,this.presets).eyeBig>0)&&await this.compositor.faces.ready()?this.compositor.faces:null,
         onProgress:(f,label)=>{ this.exportJob.frac=f; this.exportJob.label=label; const now=performance.now(); if(now-last>200){ last=now; const bar=$('.vs-progress',this.root); if(bar){ bar.querySelector('span').style.width=Math.round(f*100)+'%'; bar.querySelector('p').textContent=`${label} · ${Math.round(f*100)}%`; } } }});
       if(!blob.size) throw Error('Tệp xuất rỗng.');
       // Verify the file decodes before offering it.

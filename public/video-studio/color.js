@@ -9,12 +9,15 @@ export const colorKeys = ['temp','tint','vibrance','sat'];
 export const detailKeys = ['clarity','sharpen'];
 // Frame effects: drawn by the compositor over the graded clip (not in the shader).
 export const effectKeys = ['vignette','letterbox'];
-export const sliderKeys = [...toneKeys, ...colorKeys, ...detailKeys, ...effectKeys];
+// Beauty (0..100): natural skin smoothing, skin brightening, bigger eyes (needs face detection).
+export const beautyKeys = ['skinSmooth','skinBright','eyeBig'];
+export const sliderKeys = [...toneKeys, ...colorKeys, ...detailKeys, ...effectKeys, ...beautyKeys];
 export const sliderLabels = {
   light:'Phơi sáng', contrast:'Tương phản', highlights:'Vùng sáng', shadows:'Vùng tối', whites:'Điểm trắng', blacks:'Điểm đen', gamma:'Gamma',
   temp:'Nhiệt độ màu (−lạnh / +ấm)', tint:'Tint (−xanh lá / +hồng tím)', vibrance:'Độ rực thông minh', sat:'Bão hòa',
   clarity:'Độ trong (clarity)', sharpen:'Độ nét',
-  vignette:'Tối góc (vignette)', letterbox:'Viền điện ảnh (khung đen trên/dưới)'
+  vignette:'Tối góc (vignette)', letterbox:'Viền điện ảnh (khung đen trên/dưới)',
+  skinSmooth:'Mịn da', skinBright:'Sáng da', eyeBig:'Mắt to'
 };
 export { hslRanges };
 
@@ -133,6 +136,8 @@ uniform float gain, contr, satur, warm, tint, hi, sh, wh, bl, vib, clar, sharp, 
 uniform float basic, useLut, hslOn;
 uniform vec3 hslAdj[8]; uniform float hslCenter[8];
 uniform float fineR, coarseR;
+uniform float smoothAmt, skinBright, skinR;  // beauty: 0..1, 0..1, blur radius in source px
+uniform vec4 eyes[4];                        // output px centre (xy), radius px (z), strength (w)
 
 vec4 tap(vec2 uv){ return textureLod(src, crop.xy + clamp(uv,0.,1.)*crop.zw, 0.); }
 vec4 tapL(vec2 uv,float l){ return textureLod(src, crop.xy + clamp(uv,0.,1.)*crop.zw, l); }
@@ -151,13 +156,35 @@ vec3 hsl2rgb(vec3 v){
   else if(h<240.) r=vec3(0,x,c); else if(h<300.) r=vec3(x,0,c); else r=vec3(c,0,x);
   return r+m;
 }
+// Skin likelihood from YCbCr chroma (works for light to dark skin; also catches peach petals).
+float skinMask(vec3 c){
+  float y=dot(c,vec3(.299,.587,.114)), cb=.5-.1687*c.r-.3313*c.g+.5*c.b, cr=.5+.5*c.r-.4187*c.g-.0813*c.b;
+  return smoothstep(.12,.22,y)*smoothstep(.515,.545,cr)*(1.-smoothstep(.665,.70,cr))*smoothstep(.355,.385,cb)*(1.-smoothstep(.505,.53,cb));
+}
 void main(){
   vec2 px = vec2(o.x, 1.-o.y) * outSize;
+  bool beauty = !(bypass>.5 || (splitX>=0. && o.x<splitX));
+  // Bigger eyes: magnify a disc around each eye (strongest at the centre, none at the rim).
+  if(beauty) for(int i=0;i<4;i++){ vec4 e=eyes[i]; if(e.z>0.){ vec2 d=px-e.xy; float r=length(d)/e.z; if(r<1.){ float k=e.w*(1.-r*r); px=e.xy+d*(1.-k); } } }
   vec3 q = toSrc * vec3(px, 1.);
   vec2 uv = q.xy;
   if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){ outColor=vec4(0.); return; }
   vec4 base = tap(uv);
-  if(bypass>.5 || (splitX>=0. && o.x<splitX)){ outColor=vec4(base.rgb,1.); return; }
+  if(!beauty){ outColor=vec4(base.rgb,1.); return; }
+  if(smoothAmt>0.||skinBright>0.){
+    float m=skinMask(base.rgb);
+    if(m>0.){
+      // Edge-preserving (bilateral) average over two rings: smooths pores and blotches, keeps
+      // eyes, lips, hair and outlines. Some fine texture is always kept so skin does not look plastic.
+      vec2 t1=skinR/srcSize/crop.zw; vec3 acc=base.rgb; float wsum=1.;
+      for(int i=0;i<12;i++){ float a=float(i)*.5236; vec2 d=vec2(cos(a),sin(a));
+        for(int j=1;j<=2;j++){ vec3 s=tap(uv+d*t1*float(j)*.5).rgb; vec3 df=s-base.rgb; float w=exp(-dot(df,df)*70.)*(j==1?1.:.7); acc+=s*w; wsum+=w; } }
+      vec3 bil=acc/wsum;
+      base.rgb=mix(base.rgb,bil,clamp(smoothAmt*m*.85,0.,1.));
+      // Brighten skin gently (screen-like lift, more in mid tones than in highlights).
+      base.rgb+=skinBright*m*.22*(1.-base.rgb)*base.rgb*2.;
+    }
+  }
   vec3 c = base.rgb*255.;
   float lum0 = luma(c);
   vec2 tx = 1./srcSize/crop.zw;
@@ -265,7 +292,7 @@ export class ColorRenderer {
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
     this.u = {};
-    for(const n of ['src','lut','outSize','srcSize','toSrc','crop','bypass','splitX','gain','contr','satur','warm','tint','hi','sh','wh','bl','vib','clar','sharp','gammaExp','basic','useLut','hslOn','hslAdj','hslCenter','fineR','coarseR'])
+    for(const n of ['smoothAmt','skinBright','skinR','eyes','src','lut','outSize','srcSize','toSrc','crop','bypass','splitX','gain','contr','satur','warm','tint','hi','sh','wh','bl','vib','clar','sharp','gammaExp','basic','useLut','hslOn','hslAdj','hslCenter','fineR','coarseR'])
       this.u[n] = gl.getUniformLocation(prog,n);
     this.tex = this.texture(); this.lutTex = this.texture();
     gl.uniform1i(this.u.src,0); gl.uniform1i(this.u.lut,1);
@@ -279,7 +306,7 @@ export class ColorRenderer {
     return t;
   }
   // source: HTMLVideoElement | HTMLImageElement | ImageBitmap | canvas | VideoFrame
-  render(source, srcW, srcH, outW, outH, settings, geo={}, view={}){
+  render(source, srcW, srcH, outW, outH, settings, geo={}, view={}, extras={}){
     const gl=this.gl, u=this.u, s=settings;
     if(this.canvas.width!==outW||this.canvas.height!==outH){ this.canvas.width=outW; this.canvas.height=outH; }
     gl.viewport(0,0,outW,outH); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
@@ -303,10 +330,13 @@ export class ColorRenderer {
     gl.uniform1f(u.wh,(s.whites||0)/100); gl.uniform1f(u.bl,(s.blacks||0)/100);
     gl.uniform1f(u.vib,(s.vibrance||0)/100); gl.uniform1f(u.clar,(s.clarity||0)/100); gl.uniform1f(u.sharp,(s.sharpen||0)/100);
     gl.uniform1f(u.gammaExp,2**(-(s.gamma||0)/100));
+    gl.uniform1f(u.smoothAmt,Math.max(0,(s.skinSmooth||0)/100)); gl.uniform1f(u.skinBright,Math.max(0,(s.skinBright||0)/100));
+    { const e=new Float32Array(16); (extras.eyes||[]).slice(0,4).forEach((v,i)=>e.set([v.x,v.y,v.r,v.k],i*4)); gl.uniform4fv(u.eyes,e); }
     // Blur radii follow the photo engine: relative to the source long side.
     const long=Math.max(srcW*c.w,srcH*c.h);
     // A 3-pass box of radius r has sigma ≈ sqrt(r(r+1)); the 7x7 kernel has sigma √2 per step.
     const step=r=>Math.sqrt(r*(r+1))/Math.SQRT2;
+    gl.uniform1f(u.skinR,Math.max(2,long/120));
     gl.uniform1f(u.fineR,step(Math.max(1,Math.round(long/1400)))); gl.uniform1f(u.coarseR,step(Math.max(2,Math.round(long/70))));
     if(s.clarity){ gl.activeTexture(gl.TEXTURE0); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR); gl.generateMipmap(gl.TEXTURE_2D); }
     else { gl.activeTexture(gl.TEXTURE0); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR); }

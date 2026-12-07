@@ -137,3 +137,12 @@ Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebG
 
 - Không có migration. Video Studio dùng IndexedDB mới `kim-flora-video-studio`, không đọc hay ghi kho cũ.
 - Rollback: revert PR. Dữ liệu video đã lưu vẫn nằm trong IndexedDB riêng, không ảnh hưởng các tab khác.
+
+## Làm đẹp (mịn da, sáng da, mắt to)
+
+- Tab **Điều chỉnh → Làm đẹp**: 3 thanh `Mịn da`, `Sáng da`, `Mắt to` (0–100) và nút **✦ Đẹp tự nhiên** (40 / 15 / 20) cùng nút tắt.
+- **Mịn da** (color.js): chỉ tác động lên vùng màu da (mặt nạ YCbCr, mép mềm), làm mịn bằng bộ lọc song phương (bilateral) nên giữ cạnh mắt, môi, tóc; luôn giữ lại một phần kết cấu da để không bị "da nhựa". Bán kính theo độ phân giải khung hình nên xem trước và xuất cho kết quả giống nhau.
+- **Sáng da**: làm sáng kiểu screen chỉ trong vùng da, không đẩy vùng sáng bị cháy.
+- **Mắt to**: phóng to cục bộ quanh tròng mắt. Vị trí mắt lấy từ MediaPipe FaceLandmarker (`/selection-ai/face_landmarker.task`, tải lúc build, không bắt buộc). Nếu không tải được mô hình, tab hiện thông báo và chỉ mắt to bị tắt.
+- Đã kiểm chứng tự động: độ nhiễu vùng má giảm (std 3,88 → 2,67 ở mức tự nhiên), nền ngoài da không đổi, độ tương phản mép mắt giữ nguyên, phép phóng mắt hoạt động với vị trí mắt cho sẵn, xuất video không lỗi.
+- **Chưa kiểm chứng**: nhận diện khuôn mặt thật (môi trường thử không có mạng để tải mô hình); hiệu quả trên da thật, nhiều kiểu ánh sáng và tông da tối/rất sáng (mặt nạ YCbCr có thể bắt nhầm gỗ, tường màu be).

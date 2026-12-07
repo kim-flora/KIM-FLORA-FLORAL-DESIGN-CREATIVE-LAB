@@ -327,3 +327,5 @@
 .vs-order{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:4px 0 8px;font-size:12px;color:var(--muted)}
 .vs-order span{margin-right:auto}
 .vs-lib .vs-subtabs{position:sticky;top:-1px;background:#fff;z-index:2;flex-wrap:wrap}
+.vs-sticker-grid.sm img{width:30px;height:30px}
+.vs-sticker-grid button[aria-pressed="true"]{outline:2px solid var(--terra);outline-offset:1px}

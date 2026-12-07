@@ -1,11 +1,11 @@
 // Kim Flora Video Studio — editor UI. Loaded on demand when the tab opens.
 import * as Store from './store.js';
 import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime, transitions, geoAt, motionPresets, keyFields } from './engine.js';
-import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames } from './text-fx.js';
+import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames, textBox } from './text-fx.js';
 import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys, effectKeys } from './color.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
 import { autoTone } from '/floral-adjust.js';
-import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, pipAnims, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinCanvas, overlayMedia } from './overlays.js';
+import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, pipAnims, stickerAnims, stickerMoves, applyMove, builtinStickers, builtinCanvas, overlayMedia, overlayBox } from './overlays.js';
 import { denoisedNow, denoiseProgress, denoiseStep } from './audio-fx.js';
 import { Subjects, FPS as MASK_FPS } from './subject.js';
 
@@ -41,6 +41,7 @@ class VideoStudio {
     catch(e){ this.fatal(e.message); return; }
     this.player=new Player({canvas:this.canvas, compositor:this.compositor, getProject:()=>this.project, getMedia:id=>this.media.get(id),
       onTime:t=>this.onTime(t), onState:p=>{ if(p&&this.drawing){ this.drawing=false; this.canvas.classList.remove('drawing'); } $('#vsPlay',this.root).textContent=p?'❚❚':'▶'; $('#vsPlay',this.root).setAttribute('aria-label',p?'Tạm dừng':'Phát'); if(!p&&this.sel?.type==='overlay') this.renderInspector(); }});
+    this.player.afterDraw=(ctx,W,H)=>this.drawSelection(ctx,W,H);
     this.bind();
     document.fonts?.addEventListener?.('loadingdone',()=>{ if(!this.player.playing) this.player.draw(); });
     this.customPresets=await Store.listPresets().catch(()=>[]);
@@ -787,7 +788,11 @@ class VideoStudio {
     const RH=28, laneO=$('#vsTrackO',this.root); laneO.closest('.vs-track').style.height=Math.max(46,rows.length*RH+8)+'px';
     laneO.innerHTML=(p.overlays.length?'':hint('sticker','+ Thêm sticker, lớp phủ, vòng icon, vẽ tay'))+p.overlays.map(o=>{ const beats=o.kind==='wheel'?(o.beats||[]).map(b=>`<b class="vs-key" style="left:${b*pps}px" title="Nhịp xoay">♦</b>`).join(''):'';
       return `<div class="vs-item overlay k-${o.kind} ${this.sel?.id===o.id?'on':''}" data-overlay-id="${o.id}" style="left:${o.start*pps}px;width:${Math.max(6,(o.end-o.start)*pps)}px;${rows.length>1?`top:${rowOf.get(o.id)*RH}px;bottom:auto;height:${RH-3}px`:''}"><i class="h l" data-trim="l"></i><span>${this.overlayLabel(o)}</span>${beats}<i class="h r" data-trim="r"></i></div>`; }).join('');
-    $('#vsTrackT',this.root).innerHTML=(p.texts.length?'':hint('text','+ Thêm chữ, tiêu đề, phụ đề'))+p.texts.map(t=>`<div class="vs-item text ${this.sel?.id===t.id?'on':''}" data-text-id="${t.id}" style="left:${t.start*pps}px;width:${Math.max(6,(t.end-t.start)*pps)}px"><i class="h l" data-trim="l"></i><span>T ${esc(t.text.slice(0,30))}</span><i class="h r" data-trim="r"></i></div>`).join('');
+    // Texts that overlap in time get their own rows (top row = drawn on top), so each one can be clicked.
+    const tRows=[], tRow=new Map();
+    for(const x of [...p.texts].reverse()){ let r=tRows.findIndex(l=>l.every(y=>y.end<=x.start||y.start>=x.end)); if(r<0){ tRows.push([]); r=tRows.length-1; } tRows[r].push(x); tRow.set(x.id,r); }
+    const TRH=28, laneT=$('#vsTrackT',this.root); laneT.closest('.vs-track').style.height=Math.max(46,tRows.length*TRH+8)+'px';
+    laneT.innerHTML=(p.texts.length?'':hint('text','+ Thêm chữ, tiêu đề, phụ đề'))+p.texts.map(t=>`<div class="vs-item text ${this.sel?.id===t.id?'on':''}" data-text-id="${t.id}" style="left:${t.start*pps}px;width:${Math.max(6,(t.end-t.start)*pps)}px;${tRows.length>1?`top:${tRow.get(t.id)*TRH}px;bottom:auto;height:${TRH-3}px`:''}"><i class="h l" data-trim="l"></i><span>T ${esc(t.text.slice(0,30))}</span><i class="h r" data-trim="r"></i></div>`).join('');
     $('#vsTrackA',this.root).innerHTML=(p.audio.length?'':hint('audio','+ Thêm nhạc nền'))+p.audio.map(a=>`<div class="vs-item audio ${this.sel?.id===a.id?'on':''}" data-audio-id="${a.id}" style="left:${a.start*pps}px;width:${Math.max(6,(a.out-a.in)*pps)}px"><i class="h l" data-trim="l"></i><span>♪ ${esc(this.media.get(a.mediaId)?.name||'')}</span><i class="h r" data-trim="r"></i></div>`).join('');
     $('#vsTotal',this.root).textContent=fmt(total);
     this.onTime(this.player.t,true);
@@ -1407,15 +1412,43 @@ class VideoStudio {
         const up=()=>{ removeEventListener('pointermove',add); removeEventListener('pointerup',up); if(stroke.pts.length<2&&!stroke.pts.length) dz.strokes.pop(); this.commit(false); this.renderInspector(); };
         add(e); addEventListener('pointermove',add); addEventListener('pointerup',up); return;
       }
-      const t=['text','overlay'].includes(this.sel?.type)?this.find():null; if(!t||t.kind==='adjust') return;
-      e.preventDefault(); this.begin(); const kx=t.kind==='wheel'?'cx':'x', ky=t.kind==='wheel'?'cy':'y';
-      const mv=ev=>{ t[kx]=clamp((ev.clientX-rect.left)/rect.width,0,1); t[ky]=clamp((ev.clientY-rect.top)/rect.height,0,1); this.player.draw(); };
-      const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); this.commit(); };
-      mv(e); addEventListener('pointermove',mv); addEventListener('pointerup',up);
+      // Click selects what is under the pointer (text first, then the top layer); dragging moves it
+      // by the distance dragged, so it never jumps to where you clicked. Empty area: deselect.
+      const hit=this.hitAt(px,py);
+      if(!hit){ if(['text','overlay'].includes(this.sel?.type)){ this.sel=null; this.renderAll(); } return; }
+      e.preventDefault(); if(this.player.playing) this.player.pause();
+      if(this.sel?.id!==hit.item.id){ this.sel={type:hit.type,id:hit.item.id}; this.renderAll(); }
+      const t=hit.item, kx=t.kind==='wheel'?'cx':'x', ky=t.kind==='wheel'?'cy':'y', x0=t[kx], y0=t[ky], m0=t.move?{...t.move}:null, sx0=e.clientX, sy0=e.clientY;
+      let moved=false;
+      const mv=ev=>{
+        if(!moved){ if(Math.hypot(ev.clientX-sx0,ev.clientY-sy0)<4) return; moved=true; this.begin(); }
+        const dx=(ev.clientX-sx0)/rect.width, dy=(ev.clientY-sy0)/rect.height;
+        t[kx]=clamp(x0+dx,0,1); t[ky]=clamp(y0+dy,0,1);
+        if(m0) t.move={...m0,x0:m0.x0+dx,x1:m0.x1+dx,y0:m0.y0+dy,y1:m0.y1+dy};
+        this.player.draw();
+      };
+      const up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); if(moved) this.commit(); };
+      addEventListener('pointermove',mv); addEventListener('pointerup',up);
     });
     // Curves editor lives inside the panel; it is wired after each render.
     const wire=()=>{ const cv=$('#vsCurve',this.root); if(cv&&!cv.dataset.wired){ cv.dataset.wired='1'; this.wireCurve(cv); } };
     for(const id of ['#vsPanel','#vsLib']) new MutationObserver(wire).observe($(id,this.root),{childList:true});
+  }
+  // Topmost text or layer under a point of the preview canvas (canvas pixels).
+  hitAt(px,py){
+    const W=this.canvas.width, H=this.canvas.height, t=this.player.t, p=this.project, ctx=this.canvas.getContext('2d'), pad=Math.max(6,W*.01);
+    const inside=b=>b&&Math.abs(px-b.cx)<=b.w/2+pad&&Math.abs(py-b.cy)<=b.h/2+pad;
+    for(const x of [...p.texts].reverse()) if(t>=x.start&&t<x.end&&String(x.text||'').trim()&&inside(textBox(ctx,W,H,x))) return {type:'text',item:x};
+    for(const o of [...p.overlays].reverse()) if(t>=o.start&&t<o.end&&inside(overlayBox(o,t,W,H,this.compositor.assets,id=>this.media.get(id)))) return {type:'overlay',item:o};
+    return null;
+  }
+  // Dashed frame around the selected text / layer on the preview (not exported).
+  drawSelection(ctx,W,H){
+    const s=this.sel; if(!['text','overlay'].includes(s?.type)) return; const o=this.find(), t=this.player.t; if(!o||t<o.start||t>=o.end) return;
+    const b=s.type==='text'?textBox(ctx,W,H,o):overlayBox(o,t,W,H,this.compositor.assets,id=>this.media.get(id)); if(!b) return;
+    ctx.save(); ctx.lineWidth=Math.max(1.5,W/400); ctx.setLineDash([Math.max(4,W/120),Math.max(3,W/180)]);
+    ctx.strokeStyle='rgba(255,255,255,.95)'; ctx.shadowColor='rgba(0,0,0,.6)'; ctx.shadowBlur=3;
+    ctx.strokeRect(b.cx-b.w/2,b.cy-b.h/2,b.w,b.h); ctx.restore();
   }
   // Lasso around the subject on the preview; points are converted to the clip's source frame.
   drawLasso(e,rect){

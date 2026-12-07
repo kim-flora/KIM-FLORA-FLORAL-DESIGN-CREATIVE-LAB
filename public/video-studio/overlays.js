@@ -123,6 +123,18 @@ function drawWheel(ctx,W,H,o,t,assets){
     ctx.save(); for(const [f,a] of ghosts) draw(rot-vel*f*2,a); draw(rot,1); ctx.restore();
   }
 }
+// Where a layer sits on the frame at time t (centre, size in px), for selecting and dragging
+// it on the preview. Layers that cover the whole frame (doodle, ending, adjustment) have none.
+export function overlayBox(o,t,W,H,assets,media){
+  if(o.kind==='wheel'){ const r=(o.radius||.3)*W+(o.size||.14)*W/2; return {cx:o.cx*W,cy:o.cy*H,w:r*2,h:r*2}; }
+  if(o.kind==='pip'){ const m=media?.(o.mediaId), w=o.w*W, h=w*((m?.height||9)/(m?.width||16)); return {cx:o.x*W,cy:o.y*H,w,h}; }
+  if(o.kind==='image'){
+    const img=o.builtin?builtinCanvas(o.builtin):assets?.get(o.mediaId), w=o.w*W, h=img?w*img.height/img.width:w;
+    let px=o.x, py=o.y; if(o.move){ const u=clamp01((t-o.start)/Math.max(.1,o.end-o.start)), e=u*u*(3-2*u); px=o.move.x0+(o.move.x1-o.move.x0)*e; py=o.move.y0+(o.move.y1-o.move.y0)*e; }
+    return {cx:px*W,cy:py*H,w,h};
+  }
+  return null;
+}
 function drawSticker(ctx,W,H,o,t,assets){
   const img=o.builtin?builtinCanvas(o.builtin):assets?.get(o.mediaId); if(!img) return;
   const local=t-o.start, out=clamp01((o.end-t)/.3);

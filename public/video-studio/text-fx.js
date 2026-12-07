@@ -77,6 +77,18 @@ function roundRect(ctx,x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo
 export function drawTexts(ctx,W,H,texts,t){
   for(const x of texts){ if(t>=x.start&&t<x.end&&String(x.text||'').trim()) drawText(ctx,W,H,x,t); }
 }
+// Box around a text block (px), for selecting and dragging it on the preview.
+export function textBox(ctx,W,H,x){
+  const px=Math.max(6,Math.round((x.size||.045)*H)), lh=px*1.28;
+  ctx.save(); ctx.font=`${x.weight||600} ${px}px ${fonts[x.font]||fonts.inter}`;
+  if('letterSpacing' in ctx) ctx.letterSpacing=`${(x.spacing||0)*px}px`;
+  if(x.anim==='wall'||x.anim==='marquee'){ ctx.restore(); return {cx:W/2,cy:x.y*H,w:W,h:x.anim==='wall'?H:lh*1.3}; }
+  const room=x.align==='left'?1-x.x:x.align==='right'?x.x:2*Math.min(x.x,1-x.x);
+  const lines=wrapLines(ctx,String(x.text||' '),Math.max(.3,Math.min(.92,room*.96))*W), w=Math.max(px,...lines.map(l=>ctx.measureText(l).width));
+  ctx.restore();
+  const h=lh*lines.length, cx=x.align==='left'?x.x*W+w/2:x.align==='right'?x.x*W-w/2:x.x*W;
+  return {cx,cy:x.y*H,w:w+px*.4,h:h+px*.2};
+}
 function drawText(ctx,W,H,x,t){
   const age=t-x.start, left=x.end-t, dur=Math.max(.1,x.end-x.start);
   const anim=x.anim||'fade', px=Math.max(6,Math.round((x.size||.045)*H));

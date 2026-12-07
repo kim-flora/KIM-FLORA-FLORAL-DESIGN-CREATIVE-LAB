@@ -300,6 +300,7 @@ export class Player {
     const p=this.getProject(); if(!p) return;
     const [W,H]=this.size(), layers=this.layers();
     this.compositor.compose(this.ctx,W,H,p,layers.filter(l=>!l.missing),this.t,this.view,this.pipFrames());
+    this.afterDraw?.(this.ctx,W,H);
     if(layers.some(l=>l.missing)){ const c=this.ctx; c.fillStyle='#fff'; c.font=`${Math.round(H/30)}px Inter, Arial`; c.textAlign='center'; c.fillText('Thiếu tệp gốc – hãy liên kết lại',W/2,H/2); }
   }
   seek(t){

@@ -1,6 +1,6 @@
 // Kim Flora Video Studio — editor UI. Loaded on demand when the tab opens.
 import * as Store from './store.js';
-import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime } from './engine.js';
+import { Compositor, Player, newProject, newClip, segments, duration, clipLength, splitClip, uid, outputSize, sourceTime, transitions, geoAt, motionPresets, keyFields } from './engine.js';
 import { newText, textTemplates, applyTemplate, textAnimations, usesAccent, fontNames } from './text-fx.js';
 import { builtInPresets, emptyAdjust, emptyColor, effectiveSettings, sliderKeys, sliderLabels, hslRanges, toneKeys, colorKeys, detailKeys } from './color.js';
 import { exportVideo, exportPlan, checkSupport, captureFrame, forgetMedia } from './export.js';
@@ -247,23 +247,55 @@ class VideoStudio {
         ${c.kind==='video'?'<button type="button" class="vs-btn" data-act="freeze" data-adv>Đóng băng khung</button>':''}
         <button type="button" class="vs-btn danger" data-act="delete">Xóa <kbd>Del</kbd></button>
       </div>
+      ${this.panelTransition(c)}
       <h4 class="vs-h4">Khung hình</h4>
       <div class="vs-seg" role="group" aria-label="Cách đặt hình">
         <button type="button" data-geo-fit="fill" aria-pressed="${g.fit!=='fit'}">Lấp đầy khung</button>
         <button type="button" data-geo-fit="fit" aria-pressed="${g.fit==='fit'}">Hiện trọn hình</button></div>
       ${g.fit!=='fit'?'<p class="vs-note">“Lấp đầy” có thể cắt mép; nếu mất tay hoặc hoa ở rìa, chọn “Hiện trọn hình”.</p>':''}
-      ${this.slider('scale','Phóng to',Math.round(g.scale*100),50,300,1,'%','data-geoslider')}
-      ${this.slider('x','Dịch ngang',Math.round(g.x*100),-50,50,1,'%','data-geoslider')}
-      ${this.slider('y','Dịch dọc',Math.round(g.y*100),-50,50,1,'%','data-geoslider')}
+      ${this.panelMotion(c)}
       <div class="vs-btnrow">
         <button type="button" class="vs-btn" data-act="rotate">⟳ Xoay 90°</button>
         <button type="button" class="vs-btn" data-act="flipH" aria-pressed="${!!g.flipH}">Lật ngang</button>
         <button type="button" class="vs-btn" data-act="flipV" aria-pressed="${!!g.flipV}" data-adv>Lật dọc</button>
-        <button type="button" class="vs-btn" data-act="resetGeo">Đặt lại</button></div>
-      <h4 class="vs-h4">Chuyển cảnh (mờ từ/về đen)</h4>
+        <button type="button" class="vs-btn" data-act="resetGeo">Đặt lại khung</button></div>
+      <details class="vs-adv-box" ${g.crop?'open':''}><summary>Cắt khung (crop)${g.crop?' · đang cắt':''}</summary>
+        ${['left','right','top','bottom'].map(k=>this.slider(k,{left:'Cắt trái',right:'Cắt phải',top:'Cắt trên',bottom:'Cắt dưới'}[k],Math.round(cropSides(g.crop)[k]*100),0,45,1,'%','data-cropslider')).join('')}
+        <button type="button" class="vs-btn sm" data-act="resetCrop">Bỏ cắt</button>
+      </details>
+      <h4 class="vs-h4">Mờ từ/về đen</h4>
       ${this.slider('fadeIn','Hiện dần đầu clip',c.fadeIn,0,2,.1,' s','data-clipslider')}
       ${this.slider('fadeOut','Tắt dần cuối clip',c.fadeOut,0,2,.1,' s','data-clipslider')}
       ${this.panelCanvas()}`;
+  }
+  panelTransition(c){
+    const i=this.project.clips.indexOf(c);
+    if(i<=0) return '<p class="vs-note">Clip đầu tiên không có chuyển cảnh vào. Chọn clip thứ hai trở đi để thêm chuyển cảnh.</p>';
+    const tr=c.transition||{type:'none',dur:.6};
+    return `<h4 class="vs-h4" id="vsTransHead">Chuyển cảnh từ clip trước</h4>
+      <div class="vs-trans-grid">${Object.entries(transitions).map(([k,l])=>`<button type="button" class="vs-trans t-${k}" data-trans="${k}" aria-pressed="${tr.type===k}">${l}</button>`).join('')}</div>
+      ${tr.type!=='none'?this.slider('dur','Thời lượng chuyển',tr.dur,.2,2,.1,' s','data-transslider'):''}
+      <div class="vs-btnrow">${tr.type!=='none'?'<button type="button" class="vs-btn sm" data-act="transAll">Áp kiểu này cho mọi điểm nối</button>':''}</div>`;
+  }
+  // Scale / position / angle with keyframes. With keyframes, a slider edits the
+  // keyframe at the playhead (or adds one), like CapCut.
+  panelMotion(c){
+    const seg=segments(this.project).find(s=>s.clip.id===c.id), local=clamp(this.player.t-seg.start,0,seg.end-seg.start);
+    const inClip=this.player.t>=seg.start&&this.player.t<seg.end, g=geoAt(c,local), keys=c.keys||[];
+    const onKey=keys.find(k=>Math.abs(k.t-local)<.5/this.project.export.fps);
+    return `<h4 class="vs-h4">Chuyển động & keyframe</h4>
+      <div class="vs-motion">${Object.entries(motionPresets).map(([k,v])=>`<button type="button" class="vs-btn sm" data-motion="${k}">${v.name}</button>`).join('')}</div>
+      ${this.slider('scale','Phóng to',Math.round(g.scale*100),50,300,1,'%','data-geoslider')}
+      ${this.slider('x','Dịch ngang',Math.round(g.x*100),-50,50,1,'%','data-geoslider')}
+      ${this.slider('y','Dịch dọc',Math.round(g.y*100),-50,50,1,'%','data-geoslider')}
+      ${this.slider('angle','Xoay (độ)',Math.round(g.angle||0),-180,180,1,'°','data-geoslider')}
+      <div class="vs-keybar">
+        <button type="button" class="vs-icon" data-act="keyPrev" title="Keyframe trước" aria-label="Keyframe trước" ${keys.length?'':'disabled'}>◀◆</button>
+        <button type="button" class="vs-btn ${onKey?'on-key':''}" data-act="keyToggle" ${inClip?'':'disabled title="Đưa playhead vào clip này"'}>${onKey?'◆ Xóa keyframe tại đây':'◇ Thêm keyframe tại playhead'}</button>
+        <button type="button" class="vs-icon" data-act="keyNext" title="Keyframe sau" aria-label="Keyframe sau" ${keys.length?'':'disabled'}>◆▶</button>
+        ${keys.length?'<button type="button" class="vs-btn sm danger" data-act="keyClear">Xóa mọi keyframe</button>':''}
+      </div>
+      <p class="vs-note">${keys.length?`${keys.length} keyframe. Kéo thanh trượt khi playhead ở vị trí khác sẽ tự tạo keyframe mới.`:'Bấm một kiểu chuyển động có sẵn, hoặc đặt playhead rồi thêm keyframe để tự tạo chuyển động.'}</p>`;
   }
   panelCanvas(){
     const p=this.project;
@@ -404,8 +436,10 @@ class VideoStudio {
     $('#vsTrackV',this.root).innerHTML=segs.map(s=>{
       const c=s.clip, m=this.media.get(c.mediaId)||{}, on=this.sel?.type==='clip'&&this.sel.id===c.id;
       const badges=[c.speed!==1?c.speed+'×':'', c.color.presetId?'🎨':'', c.muted?'🔇':'', c.kind==='freeze'?'❄':''].filter(Boolean).join(' ');
-      return `<div class="vs-item clip ${on?'on':''} ${m.missing?'missing':''}" data-clip-id="${c.id}" style="left:${s.start*pps}px;width:${Math.max(6,(s.end-s.start)*pps)}px;${m.thumb?`background-image:url('${m.thumb}')`:''}" tabindex="0" aria-label="Clip ${esc(m.name)} ${fmt(s.end-s.start)}">
-        <i class="h l" data-trim="l"></i><span>${esc(m.name||'')} ${badges}</span><small>${(s.end-s.start).toFixed(1)}s</small><i class="h r" data-trim="r"></i></div>`;
+      const keys=(c.keys||[]).map(k=>`<b class="vs-key" style="left:${k.t*pps}px" title="Keyframe ${fmt(k.t)}">◆</b>`).join('');
+      const tr=s.index>0?`<button type="button" class="vs-trans-dot ${s.trans?'on':''}" data-trans-clip="${c.id}" style="left:${(s.start+s.trans/2)*pps}px" title="${s.trans?'Chuyển cảnh: '+esc(transitions[c.transition.type]):'Thêm chuyển cảnh'}">${s.trans?'⧓':'+'}</button>`:'';
+      return `<div class="vs-item clip ${s.index%2?'alt':''} ${on?'on':''} ${m.missing?'missing':''}" data-clip-id="${c.id}" style="left:${s.start*pps}px;width:${Math.max(6,(s.end-s.start)*pps)}px;${m.thumb?`background-image:url('${m.thumb}')`:''}" tabindex="0" aria-label="Clip ${esc(m.name)} ${fmt(s.end-s.start)}">
+        <i class="h l" data-trim="l"></i><span>${esc(m.name||'')} ${badges}</span><small>${(s.end-s.start).toFixed(1)}s</small>${keys}<i class="h r" data-trim="r"></i></div>${tr}`;
     }).join('')||'<div class="vs-track-empty">Kéo thả video/ảnh vào đây</div>';
     $('#vsTrackT',this.root).innerHTML=p.texts.map(t=>`<div class="vs-item text ${this.sel?.id===t.id?'on':''}" data-text-id="${t.id}" style="left:${t.start*pps}px;width:${Math.max(6,(t.end-t.start)*pps)}px"><i class="h l" data-trim="l"></i><span>T ${esc(t.text.slice(0,30))}</span><i class="h r" data-trim="r"></i></div>`).join('');
     $('#vsTrackA',this.root).innerHTML=p.audio.map(a=>`<div class="vs-item audio ${this.sel?.id===a.id?'on':''}" data-audio-id="${a.id}" style="left:${a.start*pps}px;width:${Math.max(6,(a.out-a.in)*pps)}px"><i class="h l" data-trim="l"></i><span>♪ ${esc(this.media.get(a.mediaId)?.name||'')}</span><i class="h r" data-trim="r"></i></div>`).join('');
@@ -415,6 +449,8 @@ class VideoStudio {
   onTime(t,quiet){
     const ph=$('#vsPlayhead',this.root); if(ph) ph.style.left=(t*this.pps)+'px';
     const c=$('#vsTime',this.root); if(c) c.textContent=fmt(t);
+    // Keyframed values change with the playhead: refresh the Clip panel when paused.
+    if(!this.player?.playing&&!quiet&&this.tab==='clip'&&this.sel?.type==='clip'&&this.find()?.keys?.length){ cancelAnimationFrame(this.inspRaf); this.inspRaf=requestAnimationFrame(()=>this.renderInspector()); }
     if(this.player?.playing&&!quiet){ const sc=$('.vs-tl-scroll',this.root), x=t*this.pps; if(x<sc.scrollLeft||x>sc.scrollLeft+sc.clientWidth-40) sc.scrollLeft=x-40; }
   }
 
@@ -512,6 +548,8 @@ class VideoStudio {
       if(b.dataset.curveCh){ this.curveCh=b.dataset.curveCh; return this.renderInspector(); }
       if(b.dataset.geoFit){ return this.editClip(c=>c.geo.fit=b.dataset.geoFit); }
       if(b.dataset.template){ return this.addTextTemplate(b.dataset.template); }
+      if(b.dataset.trans){ const c=this.find(); if(!c) return; this.change(()=>c.transition={type:b.dataset.trans,dur:c.transition?.dur||.6}); return this.previewTransition(c); }
+      if(b.dataset.motion){ const c=this.find(); if(!c) return; const len=clipLength(c); this.change(()=>{ c.keys=motionPresets[b.dataset.motion].keys(len).map(k=>({...k,t:Math.min(k.t,len)})); }); return this.previewClip(c); }
       if(b.dataset.textAlign){ return this.change(()=>this.find().align=b.dataset.textAlign); }
       if(b.dataset.selectText){ this.sel={type:'text',id:b.dataset.selectText}; const t=this.find(); this.player.seek(t.start+.01); return this.renderAll(); }
       if(b.dataset.selectAudio){ this.sel={type:'audio',id:b.dataset.selectAudio}; return this.renderAll(); }
@@ -539,7 +577,9 @@ class VideoStudio {
       c.color.adj.hsl[this.hslKey][k]=v-(eff.hsl[this.hslKey][k]||0); return; }
     if(t.closest('[data-intensity]')){ const c=this.colorTarget(); if(c) c.color.intensity=v; return; }
     const c=this.sel?.type==='clip'?this.find():null;
-    if(t.closest('[data-geoslider]')&&c){ c.geo[k]=k==='scale'?v/100:v/100; return; }
+    if(t.closest('[data-geoslider]')&&c){ this.setGeo(c,k,k==='angle'?v:v/100); return; }
+    if(t.closest('[data-cropslider]')&&c){ const sd=cropSides(c.geo.crop); sd[k]=v/100; c.geo.crop=sidesToCrop(sd); return; }
+    if(t.closest('[data-transslider]')&&c){ c.transition={...(c.transition||{type:'crossfade'}),dur:v}; return; }
     if(t.closest('[data-clipslider]')&&c){ c[k]=k==='volume'?v/100:v; return; }
     if(t.dataset.clip&&c){
       const m=this.media.get(c.mediaId), f=t.dataset.clip;
@@ -587,7 +627,16 @@ class VideoStudio {
       case 'rotate': return this.editClip(c=>c.geo.rotate=((c.geo.rotate||0)+90)%360);
       case 'flipH': return this.editClip(c=>c.geo.flipH=!c.geo.flipH);
       case 'flipV': return this.editClip(c=>c.geo.flipV=!c.geo.flipV);
-      case 'resetGeo': return this.editClip(c=>c.geo={fit:'fill',scale:1,x:0,y:0,rotate:0,flipH:false,flipV:false});
+      case 'resetGeo': return this.editClip(c=>{ c.geo={fit:'fill',scale:1,x:0,y:0,rotate:0,angle:0,flipH:false,flipV:false,crop:c.geo.crop||null}; c.keys=[]; });
+      case 'resetCrop': return this.editClip(c=>c.geo.crop=null);
+      case 'transAll': { const tr=c?.transition; if(!tr) return; this.change(()=>p.clips.forEach((x,i)=>{ if(i) x.transition={...tr}; })); return this.toast('Đã áp chuyển cảnh cho mọi điểm nối giữa các clip.'); }
+      case 'keyToggle': { if(!c) return; const seg=segments(p).find(s=>s.clip.id===c.id), local=this.player.t-seg.start, eps=.5/p.export.fps;
+        const i=(c.keys||[]).findIndex(k=>Math.abs(k.t-local)<eps);
+        this.change(()=>{ c.keys??=[]; if(i>=0) c.keys.splice(i,1); else { const g=geoAt(c,local); c.keys.push({t:local,...Object.fromEntries(keyFields.map(f=>[f,g[f]??(f==='scale'?1:0)]))}); c.keys.sort((a,b)=>a.t-b.t); } }); return; }
+      case 'keyPrev': case 'keyNext': { if(!c?.keys?.length) return; const seg=segments(p).find(s=>s.clip.id===c.id), local=this.player.t-seg.start;
+        const ks=c.keys.map(k=>k.t).sort((a,b)=>a-b), to=act==='keyPrev'?[...ks].reverse().find(x=>x<local-1e-3):ks.find(x=>x>local+1e-3);
+        if(to!==undefined){ this.player.pause(); this.player.seek(seg.start+to); this.renderInspector(); } return; }
+      case 'keyClear': return this.editClip(c=>c.keys=[]);
       case 'auto': await this.showClip(this.colorTarget()); return this.autoColor();
       case 'wb': if(!this.picking) await this.showClip(this.colorTarget()); this.picking=!this.picking; btn.setAttribute('aria-pressed',String(this.picking)); this.canvas.classList.toggle('picking',this.picking);
         if(this.picking) this.toast('Chấm vào vùng lẽ ra trắng hoặc xám trung tính (giấy, nền) trên khung xem trước.'); return;
@@ -617,18 +666,27 @@ class VideoStudio {
     if(!clip) return; const seg=segments(this.project).find(s=>s.clip.id===clip.id); if(!seg) return;
     if(this.player.t>=seg.start&&this.player.t<seg.end) return;
     this.player.pause();
-    const m=this.media.get(clip.mediaId), el=m?.url&&this.player.element(m);
+    const el=this.player.segElement(seg);
     const done=el?.tagName==='VIDEO'?new Promise(r=>{ el.addEventListener('seeked',r,{once:true}); setTimeout(r,1500); }):Promise.resolve();
     this.player.seek(seg.start+Math.min(.05,(seg.end-seg.start)/2)); await done; this.player.draw();
   }
   rawFrameCanvas(max=320){
     // Unprocessed frame at the playhead, for analysis.
-    const seg=segments(this.project).find(s=>this.player.t>=s.start&&this.player.t<s.end); if(!seg) return null;
-    const m=this.media.get(seg.clip.mediaId); const el=m&&this.player.element(m); if(!el) return null;
+    const segs=segments(this.project).filter(s=>this.player.t>=s.start&&this.player.t<s.end), seg=segs[segs.length-1]; if(!seg) return null;
+    const el=this.player.segElement(seg); if(!el) return null;
     const w=el.videoWidth||el.naturalWidth, h=el.videoHeight||el.naturalHeight; if(!w) return null;
     const k=Math.min(1,max/Math.max(w,h)), cv=document.createElement('canvas'); cv.width=Math.round(w*k); cv.height=Math.round(h*k);
     const ctx=cv.getContext('2d',{willReadFrequently:true}); ctx.drawImage(el,0,0,cv.width,cv.height); return {cv,ctx,seg};
   }
+  setGeo(c,k,v){
+    if(!c.keys?.length){ c.geo[k]=v; return; }
+    const seg=segments(this.project).find(s=>s.clip.id===c.id), local=clamp(this.player.t-seg.start,0,seg.end-seg.start), eps=.5/this.project.export.fps;
+    let key=c.keys.find(x=>Math.abs(x.t-local)<eps);
+    if(!key){ const g=geoAt(c,local); key={t:local,...Object.fromEntries(keyFields.map(f=>[f,g[f]??(f==='scale'?1:0)]))}; c.keys.push(key); c.keys.sort((a,b)=>a.t-b.t); }
+    key[k]=v;
+  }
+  previewClip(c){ const seg=segments(this.project).find(s=>s.clip.id===c.id); if(!seg) return; this.player.pause(); this.player.seek(seg.start); this.player.play(); }
+  previewTransition(c){ const seg=segments(this.project).find(s=>s.clip.id===c.id); if(!seg) return; this.player.pause(); this.player.seek(Math.max(0,seg.start-.6)); this.player.play(); }
   autoColor(){
     const f=this.rawFrameCanvas(); if(!f) return this.toast('Chưa có khung hình để phân tích.','warn');
     const s=autoTone(f.ctx,f.cv.width,f.cv.height); if(!s) return;
@@ -641,9 +699,10 @@ class VideoStudio {
     const [W,H]=[this.canvas.width,this.canvas.height], c=f.seg.clip;
     // Map preview pixel -> source pixel using the same geometry as the renderer.
     import('./color.js').then(({sourceMatrix})=>{
-      const m=sourceMatrix(W,H,f.cv.width,f.cv.height,c.geo), u=m[0]*px+m[3]*py+m[6], v=m[1]*px+m[4]*py+m[7];
+      const geo=geoAt(c,this.player.t-f.seg.start), cr=geo.crop||{x:0,y:0,w:1,h:1};
+      const m=sourceMatrix(W,H,f.cv.width,f.cv.height,geo), u=m[0]*px+m[3]*py+m[6], v=m[1]*px+m[4]*py+m[7];
       if(u<0||v<0||u>1||v>1) return this.toast('Điểm chọn nằm ngoài hình.','warn');
-      const x=Math.round(u*(f.cv.width-1)), y=Math.round(v*(f.cv.height-1));
+      const x=Math.round((cr.x+u*cr.w)*(f.cv.width-1)), y=Math.round((cr.y+v*cr.h)*(f.cv.height-1));
       const d=f.ctx.getImageData(clamp(x-3,0,f.cv.width-7),clamp(y-3,0,f.cv.height-7),7,7).data; let r=0,g=0,b=0;
       for(let i=0;i<d.length;i+=4){ r+=d[i]; g+=d[i+1]; b+=d[i+2]; }
       if(Math.max(r,g,b)/49<25) return this.toast('Vùng chọn quá tối để cân trắng. Hãy chọn vùng sáng hơn.','warn');
@@ -731,6 +790,8 @@ class VideoStudio {
     $('#vsRuler',this.root).addEventListener('pointerdown',e=>{ e.preventDefault(); scrub(e); const mv=ev=>scrub(ev), up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); }; addEventListener('pointermove',mv); addEventListener('pointerup',up); });
     $('#vsPlayhead',this.root).addEventListener('pointerdown',e=>{ e.preventDefault(); const mv=ev=>scrub(ev), up=()=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); }; addEventListener('pointermove',mv); addEventListener('pointerup',up); });
     inner.addEventListener('pointerdown',e=>{
+      const dot=e.target.closest('[data-trans-clip]');
+      if(dot){ e.preventDefault(); this.player.pause(); this.sel={type:'clip',id:dot.dataset.transClip}; this.tab='clip'; this.renderAll(); const panel=$('#vsPanel',this.root), h=$('#vsTransHead',this.root); if(h) panel.scrollTop=h.offsetTop-panel.offsetTop-6; return; }
       const item=e.target.closest('.vs-item'); if(!item){ if(e.target.closest('.vs-track')){ this.sel=null; scrub(e); this.renderAll(); } return; }
       e.preventDefault(); this.player.pause();
       const trim=e.target.dataset.trim, x0=e.clientX, p=this.project;
@@ -822,6 +883,8 @@ class VideoStudio {
   destroy(){ document.removeEventListener('keydown',this.keyHandler); this.player?.dispose(); }
 }
 
+function cropSides(cr){ return cr?{left:cr.x,top:cr.y,right:1-cr.x-cr.w,bottom:1-cr.y-cr.h}:{left:0,top:0,right:0,bottom:0}; }
+function sidesToCrop(sd){ if(!sd.left&&!sd.right&&!sd.top&&!sd.bottom) return null; return {x:sd.left,y:sd.top,w:Math.max(.1,1-sd.left-sd.right),h:Math.max(.1,1-sd.top-sd.bottom)}; }
 function slug(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'kim-flora-video'; }
 
 async function probe(file,type){

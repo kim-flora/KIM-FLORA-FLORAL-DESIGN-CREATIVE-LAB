@@ -33,8 +33,10 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 | Timeline: tách tại playhead, cắt mép, kéo đổi thứ tự, xóa, nhân bản, thu phóng, kéo playhead | DONE | Một track video (ripple), một track chữ, một track nhạc. |
 | Tốc độ 0,25–4×, khung đóng băng | DONE | Đổi tốc độ làm đổi cao độ tiếng gốc (giống nhau khi xem trước và khi xuất). |
 | Tỷ lệ 9:16 / 4:5 / 1:1 / 16:9; lấp đầy hoặc hiện trọn; phóng to, dịch, xoay, lật; nền đen/trắng/kem/mờ | DONE | Video quay dọc có metadata xoay (kiểu iPhone) hiển thị giống nhau khi xem trước và khi xuất. |
-| Cắt khung tự do (crop rect) | CHƯA LÀM | Engine đã hỗ trợ `geo.crop`, chưa có giao diện. |
-| Hiện dần / tắt dần (từ/về đen) | DONE | Chưa có crossfade giữa hai clip. |
+| Cắt khung tự do (crop trái/phải/trên/dưới) | DONE | Đã kiểm qua giao diện và xuất video. |
+| Hiện dần / tắt dần (từ/về đen) | DONE | |
+| Chuyển cảnh chồng lấn giữa 2 clip: hòa tan, chớp trắng, qua đen, trượt trái/lên, đẩy, quét ngang/dọc, phóng vào, thu nhỏ, nhòe mờ, mở vòng tròn, xoáy nhẹ; 0,2–2 s; áp cho mọi điểm nối | DONE (trượt trái đã kiểm khi xuất) / CHƯA KIỂM từng kiểu khi xuất | Âm thanh hai clip tự hòa vào nhau trong đoạn chuyển. Bấm nút tròn giữa hai clip trên timeline để chọn. |
+| Keyframe phóng to / dịch / xoay góc tự do, 6 kiểu chuyển động có sẵn (zoom vào/ra, lướt ngang/dọc, zoom chi tiết, xoay nhẹ), nhảy giữa keyframe | DONE | Chuyển động mượt (ease in/out). Tách clip giữ chuyển động liên tục. |
 | Màu: phơi sáng, tương phản, vùng sáng/tối, điểm trắng/đen, gamma, nhiệt độ, tint, vibrance, bão hòa, clarity, sharpen | DONE | Lệch so với Photo Studio tối đa 1/255; clarity tối đa 2/255. |
 | HSL 8 dải, Curves RGB/R/G/B | DONE | |
 | 11 preset (Douyin Natural White, Douyin Soft Dark, True Color, Korean Soft, Clean Product, Fine Art, Soft Pastel, Cinematic Neutral, Dark Background, Christmas, Nail Close-up), cường độ 0–100%, preset riêng, xuất/nhập .json | DONE (preset có sẵn, cường độ) / CHƯA KIỂM (lưu, xuất, nhập preset riêng) | Preset chỉ là điểm xuất phát, chưa được Kim Flora duyệt trên hàng thật. |
@@ -53,7 +55,7 @@ DONE = đã chạy và đã kiểm thử, theo mục Kiểm thử bên dưới.
 | Hai tab cùng sửa một dự án | DONE (cơ chế) / CHƯA KIỂM (2 tab thật) | Kiểm số phiên bản trước khi ghi. Nếu tab khác đã lưu, bản này được lưu thành bản sao, không ghi đè. |
 | Chế độ Nhanh / Nâng cao, phím tắt (Space, S, Del, Ctrl+Z/Y, ←/→) | DONE | |
 | Đồng bộ đám mây, liên kết project_id với Dự án của Lab | CHƯA LÀM | Dữ liệu hiện chỉ nằm trong trình duyệt của máy đang dùng. |
-| Hàng loạt, reverse, speed ramp, keyframe, ASR/TTS/dịch, avatar AI | CHƯA LÀM | Thuộc GĐ2–GĐ3; AI cần duyệt nhà cung cấp và chi phí. |
+| Hàng loạt, reverse, speed ramp, ASR/TTS/dịch, avatar AI | CHƯA LÀM | Thuộc GĐ2–GĐ3; AI cần duyệt nhà cung cấp và chi phí. |
 
 ## Kiểm thử thực tế
 

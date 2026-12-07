@@ -214,7 +214,7 @@ function compile(gl,type,src){
 
 // Geometry of a clip inside the output frame.
 // fit: 'fit' (contain) | 'fill' (cover); scale multiplies; x,y offset in output fractions;
-// rotate 0/90/180/270; flipH/flipV.
+// rotate 0/90/180/270 plus angle (free degrees); crop {x,y,w,h} in source fractions; flipH/flipV.
 export function sourceMatrix(outW,outH,srcW,srcH,geo={}){
   const rot = ((geo.rotate||0)%360+360)%360, swap = rot===90||rot===270;
   const cw = (geo.crop?.w ?? 1)*srcW, ch = (geo.crop?.h ?? 1)*srcH;
@@ -224,7 +224,8 @@ export function sourceMatrix(outW,outH,srcW,srcH,geo={}){
   const dw = vw*s, dh = vh*s;
   const cx = outW/2 + (geo.x||0)*outW, cy = outH/2 + (geo.y||0)*outH;
   // Inverse: output px -> centered -> unrotate -> normalized uv in cropped source.
-  const a = -rot*Math.PI/180, cos=Math.cos(a), sin=Math.sin(a);
+  // Free angle (keyframes) adds to the 90° steps; framing still follows the 90° steps.
+  const a = -(rot+(geo.angle||0))*Math.PI/180, cos=Math.cos(a), sin=Math.sin(a);
   const sx = (geo.flipH?-1:1)/(swap?dh:dw), sy = (geo.flipV?-1:1)/(swap?dw:dh);
   // uv = S * R * (p - c) + 0.5
   const m00=sx*cos, m01=-sx*sin, m10=sy*sin, m11=sy*cos;

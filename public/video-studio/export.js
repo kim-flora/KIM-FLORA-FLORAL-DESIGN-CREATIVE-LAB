@@ -1,8 +1,8 @@
 // Export: renders every frame through the same Compositor used by the preview,
 // encodes H.264 with WebCodecs, mixes audio offline and writes a real MP4.
 import { Mp4Muxer } from './mp4-mux.js';
-import { demuxVideo, decodeRange } from './mp4-demux.js';
-import { Compositor, segments, duration, outputSize, sourceTime, fadeAt } from './engine.js';
+import { demuxVideo, DecodeReader } from './mp4-demux.js';
+import { Compositor, segments, activeSegments, duration, outputSize, sourceTime, audioGainAt } from './engine.js';
 
 const bitrates = { high:1, medium:.65, light:.4 };
 export function exportPlan(project){
@@ -44,8 +44,8 @@ async function decodeAudio(media){
   decodeCache.set(media.id,p); return p;
 }
 export async function mixAudio(project,getMedia,total){
-  const jobs=[];
-  if(project.originalAudio) for(const s of segments(project)){ const c=s.clip; if(c.kind==='video'&&!c.muted&&(c.volume??1)>0) jobs.push({kind:'clip',s}); }
+  const segs=segments(project), jobs=[];
+  if(project.originalAudio) for(const s of segs){ const c=s.clip; if(c.kind==='video'&&!c.muted&&(c.volume??1)>0) jobs.push({kind:'clip',s}); }
   for(const a of project.audio) if((a.volume??1)>0&&a.start<total) jobs.push({kind:'music',a});
   if(!jobs.length) return null;
   const ctx=new OfflineAudioContext(2,Math.max(1,Math.ceil(total*48000)),48000);
@@ -55,11 +55,14 @@ export async function mixAudio(project,getMedia,total){
     const buf=await decodeAudio(m); if(!buf) continue;
     const src=ctx.createBufferSource(), g=ctx.createGain(); src.buffer=buf; src.connect(g); g.connect(ctx.destination);
     if(j.kind==='clip'){
-      const c=j.s.clip, sp=c.speed||1, v=c.volume??1; src.playbackRate.value=sp;
-      g.gain.setValueAtTime(c.fadeIn>0?0:v, j.s.start);
-      if(c.fadeIn>0) g.gain.linearRampToValueAtTime(v, j.s.start+c.fadeIn);
-      if(c.fadeOut>0){ g.gain.setValueAtTime(v, Math.max(j.s.start, j.s.end-c.fadeOut)); g.gain.linearRampToValueAtTime(0, j.s.end); }
-      src.start(j.s.start, c.in); src.stop(Math.min(total,j.s.end));
+      // The gain curve is sampled from the same function the preview uses,
+      // so clip fades and transition crossfades sound identical.
+      const s=j.s, c=s.clip, end=Math.min(total,s.end), len=end-s.start; if(len<=0) continue;
+      src.playbackRate.value=c.speed||1;
+      const n=Math.max(2,Math.ceil(len*100)), curve=new Float32Array(n);
+      for(let i=0;i<n;i++) curve[i]=audioGainAt(segs,s,s.start+len*i/(n-1));
+      g.gain.setValueCurveAtTime(curve,s.start,len);
+      src.start(s.start, c.in); src.stop(end);
     } else {
       const a=j.a, v=a.volume??1, end=Math.min(total,a.start+(a.out-a.in));
       if(end<=a.start) continue;
@@ -86,6 +89,18 @@ async function seekTo(v,time){
   if('requestVideoFrameCallback' in v) await Promise.race([new Promise(r=>v.requestVideoFrameCallback(()=>r())),new Promise(r=>setTimeout(r,120))]);
 }
 
+// Frame sources. Each returns {img, w, h, rot} for a source time.
+class ImageReader {
+  constructor(blob){ this.blob=blob; this.mode='image'; }
+  async frameAt(){ this.bmp??=await createImageBitmap(this.blob); return {img:this.bmp,w:this.bmp.width,h:this.bmp.height,rot:0}; }
+  close(){ this.bmp?.close(); }
+}
+class SeekReader { // fallback for files WebCodecs cannot demux/decode
+  constructor(url){ this.url=url; this.mode='seek'; this.v=document.createElement('video'); this.v.muted=true; this.v.playsInline=true; this.v.preload='auto'; }
+  async frameAt(st){ if(!this.loaded){ this.v.src=this.url; await waitEvent(this.v,'loadeddata'); this.loaded=true; } await seekTo(this.v,st); return {img:this.v,w:this.v.videoWidth,h:this.v.videoHeight,rot:0}; }
+  close(){ this.v.removeAttribute('src'); this.v.load(); }
+}
+
 /**
  * @param opts {project, getMedia, presets, onProgress(fraction, label), signal, mode:'auto'|'seek'}
  * @returns {blob, info}
@@ -97,6 +112,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   const vcfg=await pickVideoCodec(W,H,fps,plan.bitrate);
   if(!vcfg) throw Error(`Thiết bị không mã hóa được H.264 ở ${W}×${H} ${fps}fps. Hãy giảm độ phân giải hoặc FPS.`);
   const abortCheck=()=>{ if(signal?.aborted) throw new DOMException('Đã hủy xuất video.','AbortError'); };
+  for(const c of project.clips){ const m=getMedia(c.mediaId); if(!m?.url) throw Error(`Clip "${m?.name||c.mediaId}" thiếu tệp gốc. Hãy liên kết lại trước khi xuất.`); }
 
   onProgress(0,'Đang trộn âm thanh…');
   const mixed=await mixAudio(project,getMedia,total); abortCheck();
@@ -111,56 +127,32 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H;
   const ctx=canvas.getContext('2d',{alpha:false});
   const frameDur=1e6/fps, totalFrames=Math.max(1,Math.round(total*fps)), gop=fps*2;
-  let k=0;
-  const emit=async()=>{
-    if(encErr) throw encErr; abortCheck();
-    const f=new VideoFrame(canvas,{timestamp:Math.round(k*frameDur),duration:Math.round(frameDur)});
-    venc.encode(f,{keyFrame:k%gop===0}); f.close(); k++;
-    if(venc.encodeQueueSize>8) await new Promise(r=>{ const tick=()=>venc.encodeQueueSize<=4||encErr?r():setTimeout(tick,4); tick(); });
-    onProgress(.05+.85*k/totalFrames, `Đang dựng khung ${k}/${totalFrames}`);
+  const readers=new Map(), usedModes=new Set();
+  const openReader=async(seg,st)=>{
+    const m=getMedia(seg.clip.mediaId);
+    if(seg.clip.kind==='image') return new ImageReader(m.blob);
+    const track=mode==='seek'?null:await trackFor(m);
+    return track?new DecodeReader(track,st,signal):new SeekReader(m.url);
   };
-  const frameTime=i=>(i+.5)/fps; // sample at frame centres
-  const video=document.createElement('video'); video.muted=true; video.playsInline=true; video.preload='auto'; video.preservesPitch=false;
-  const usedModes=new Set();
   try{
-    for(const seg of segments(project)){
-      const endK=Math.min(totalFrames,Math.round(seg.end*fps));
-      if(k>=endK) continue;
-      const m=getMedia(seg.clip.mediaId);
-      if(!m?.url) throw Error(`Clip "${m?.name||seg.clip.mediaId}" thiếu tệp gốc. Hãy liên kết lại trước khi xuất.`);
-      if(seg.clip.kind==='image'){
-        const bmp=await createImageBitmap(m.blob);
-        while(k<endK){ comp.compose(ctx,W,H,project,seg,frameTime(k),bmp,bmp.width,bmp.height); await emit(); }
-        bmp.close(); continue;
+    for(let k=0;k<totalFrames;k++){
+      abortCheck(); if(encErr) throw encErr;
+      const t=(k+.5)/fps, act=activeSegments(project,t), layers=[];
+      // Close sources of clips that have finished.
+      for(const [id,r] of readers) if(!act.some(s=>s.clip.id===id)){ r.close(); readers.delete(id); }
+      for(const seg of act){
+        const st=sourceTime(seg,t);
+        let r=readers.get(seg.clip.id); if(!r){ r=await openReader(seg,st); readers.set(seg.clip.id,r); }
+        const f=await r.frameAt(st); usedModes.add(r.mode);
+        layers.push({seg,src:f.img,sw:f.w,sh:f.h,rot:f.rot});
       }
-      const c=seg.clip;
-      const seek=async()=>{
-        usedModes.add('seek');
-        if(video.src!==m.url){ video.src=m.url; await waitEvent(video,'loadeddata'); }
-        const sw=video.videoWidth, sh=video.videoHeight;
-        while(k<endK){ await seekTo(video,sourceTime(seg,frameTime(k))); comp.compose(ctx,W,H,project,seg,frameTime(k),video,sw,sh); await emit(); }
-      };
-      const track=mode==='seek'?null:await trackFor(m);
-      if(!track){ await seek(); continue; }
-      // Frame-exact path: decode every frame and show, for each output frame, the
-      // latest decoded frame whose time is not after it (what <video> would show).
-      usedModes.add('decode');
-      const rseg={...seg, clip:{...c, geo:{...c.geo, rotate:(c.geo.rotate||0)+track.rotation}}};
-      const st=i=>sourceTime(seg,frameTime(i));
-      let prev=null;
-      const show=async f=>{ comp.compose(ctx,W,H,project,rseg,frameTime(k),f,f.displayWidth,f.displayHeight); await emit(); };
-      try{
-        await decodeRange(track, st(k), c.out, async f=>{
-          const pts=f.timestamp/1e6;
-          while(k<endK&&st(k)<pts-1e-4) await show(prev||f);
-          prev?.close(); prev=f;
-          return k>=endK;
-        }, signal);
-        if(!prev) throw Error('Không giải mã được khung nào của clip.');
-        while(k<endK) await show(prev);
-      } finally { prev?.close(); }
+      comp.compose(ctx,W,H,project,layers,t);
+      const vf=new VideoFrame(canvas,{timestamp:Math.round(k*frameDur),duration:Math.round(frameDur)});
+      venc.encode(vf,{keyFrame:k%gop===0}); vf.close();
+      if(venc.encodeQueueSize>8) await new Promise(r=>{ const tick=()=>venc.encodeQueueSize<=4||encErr?r():setTimeout(tick,4); tick(); });
+      onProgress(.05+.85*(k+1)/totalFrames, `Đang dựng khung ${k+1}/${totalFrames}`);
     }
-    while(k<totalFrames){ comp.compose(ctx,W,H,project,null,frameTime(k)); await emit(); }
+    for(const r of readers.values()) r.close(); readers.clear();
     onProgress(.92,'Đang hoàn tất video…');
     await venc.flush(); if(encErr) throw encErr;
 
@@ -179,23 +171,28 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
     }
     const blob=muxer.finalize();
     onProgress(1,'Xong');
-    return {blob, info:{width:W,height:H,fps,frames:k,duration:k/fps,videoCodec:vcfg.codec,audioCodec:acodec?.name||null,bitrate:plan.bitrate,modes:[...usedModes]}};
+    return {blob, info:{width:W,height:H,fps,frames:totalFrames,duration:totalFrames/fps,videoCodec:vcfg.codec,audioCodec:acodec?.name||null,bitrate:plan.bitrate,modes:[...usedModes]}};
   } finally {
+    for(const r of readers.values()) try{ r.close(); }catch{}
     try{ if(venc.state!=='closed') venc.close(); }catch{}
     trackCache.clear(); // release the demuxed file buffers
-    video.removeAttribute('src'); video.load();
   }
 }
 
 // Single frame at export resolution (PNG), drawn with the export compositor.
 export async function captureFrame({project,getMedia,presets,t}){
   const [W,H]=outputSize(project.canvas.ratio, project.export.short);
-  const seg=segments(project).find(s=>t>=s.start&&t<s.end); if(!seg) throw Error('Không có clip tại vị trí này.');
-  const m=getMedia(seg.clip.mediaId); if(!m?.url) throw Error('Thiếu tệp gốc.');
+  const act=activeSegments(project,t); if(!act.length) throw Error('Không có clip tại vị trí này.');
   const comp=new Compositor(); comp.presets=presets;
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H; const ctx=canvas.getContext('2d');
-  if(seg.clip.kind==='image'){ const b=await createImageBitmap(m.blob); comp.compose(ctx,W,H,project,seg,t,b,b.width,b.height); b.close(); }
-  else { const v=document.createElement('video'); v.muted=true; v.src=m.url; await waitEvent(v,'loadeddata'); await seekTo(v,sourceTime(seg,t)); comp.compose(ctx,W,H,project,seg,t,v,v.videoWidth,v.videoHeight); v.removeAttribute('src'); v.load(); }
-  return await new Promise(r=>canvas.toBlob(r,'image/png'));
+  const readers=[], layers=[];
+  try{
+    for(const seg of act){
+      const m=getMedia(seg.clip.mediaId); if(!m?.url) throw Error('Thiếu tệp gốc.');
+      const r=seg.clip.kind==='image'?new ImageReader(m.blob):new SeekReader(m.url); readers.push(r);
+      const f=await r.frameAt(sourceTime(seg,t)); layers.push({seg,src:f.img,sw:f.w,sh:f.h,rot:f.rot});
+    }
+    comp.compose(ctx,W,H,project,layers,t);
+    return await new Promise(r=>canvas.toBlob(r,'image/png'));
+  } finally { readers.forEach(r=>r.close()); }
 }
-export { fadeAt };

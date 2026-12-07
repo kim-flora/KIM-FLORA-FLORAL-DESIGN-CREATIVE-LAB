@@ -83,30 +83,39 @@ export async function demuxVideo(blob){
 }
 function movieTimescale(dv,moov){ const mv=child(dv,moov,'mvhd'), v=dv.getUint8(mv.body); return dv.getUint32(mv.body+(v?20:12)); }
 
-// Calls onFrame(frame) in presentation order for frames that can cover [from,to] seconds.
-// The callback owns each frame and must close it.
-export async function decodeRange(track, from, to, onFrame, signal){
-  const {samples,config,buf}=track;
-  // Start at the last keyframe (decode order) whose pts is not after `from`.
-  let start=0; for(let i=0;i<samples.length;i++){ if(samples[i].key&&samples[i].pts<=from+1e-6) start=i; if(samples[i].pts>from+5) break; }
-  let err=null; const queue=[];
-  const dec=new VideoDecoder({output:f=>queue.push(f), error:e=>err=e});
-  dec.configure(config);
-  // WebCodecs outputs frames in presentation order; hand each one over at once so
-  // the decoder's frame pool never runs dry. onFrame returns true to stop early.
-  let stop=false;
-  const drain=async()=>{ while(queue.length){ const f=queue.shift(); if(stop){ f.close(); continue; } if(await onFrame(f)) stop=true; } };
-  try{
-    for(let i=start;i<samples.length;i++){
-      if(signal?.aborted) throw new DOMException('Đã hủy xuất video.','AbortError');
-      if(err) throw err;
-      const s=samples[i];
-      dec.decode(new EncodedVideoChunk({type:s.key?'key':'delta',timestamp:Math.round(s.pts*1e6),data:new Uint8Array(buf,s.offset,s.size)}));
-      while(dec.decodeQueueSize>6){ await new Promise(r=>setTimeout(r,2)); await drain(); }
-      await drain(); if(stop) break;
-      if(s.key&&s.pts>to+.5&&i>start) break; // past the range and at a safe point
-      if(!s.key&&s.pts>to+2) break;
+// Pull-style frame reader: frameAt(t) returns the latest decoded frame whose
+// time is not after t (what a <video> element shows), decoding forward on demand.
+export class DecodeReader {
+  constructor(track, from, signal){
+    this.track=track; this.signal=signal; this.mode='decode'; this.q=[]; this.cur=null; this.err=null; this.flushed=false; this.done=false;
+    const S=track.samples; let start=0;
+    for(let i=0;i<S.length;i++){ if(S[i].key&&S[i].pts<=from+1e-6) start=i; if(S[i].pts>from+5) break; }
+    this.i=start;
+    this.dec=new VideoDecoder({output:f=>this.q.push(f), error:e=>this.err=e});
+    this.dec.configure(track.config);
+  }
+  async pump(){
+    const S=this.track.samples, buf=this.track.buf;
+    if(this.i>=S.length){ if(!this.flushed){ this.flushed=true; await this.dec.flush(); } else this.done=true; return; }
+    for(let n=0;n<4&&this.i<S.length;n++,this.i++){
+      const s=S[this.i];
+      this.dec.decode(new EncodedVideoChunk({type:s.key?'key':'delta',timestamp:Math.round(s.pts*1e6),data:new Uint8Array(buf,s.offset,s.size)}));
     }
-    if(!stop){ await dec.flush(); if(err) throw err; await drain(); }
-  } finally { for(const f of queue) f.close(); if(dec.state!=='closed') dec.close(); }
+    // Let the decoder catch up before asking for more.
+    let spins=0; while(this.dec.decodeQueueSize>0&&spins++<500) await new Promise(r=>setTimeout(r,1));
+    await new Promise(r=>setTimeout(r,0));
+  }
+  async frameAt(st){
+    for(let guard=0;;guard++){
+      if(this.signal?.aborted) throw new DOMException('Đã hủy xuất video.','AbortError');
+      if(this.err) throw this.err;
+      while(this.q.length&&this.q[0].timestamp/1e6<=st+1e-4){ this.cur?.close(); this.cur=this.q.shift(); }
+      if(this.q.length||this.done) break;
+      if(guard>100000) throw Error('Giải mã video không tiến triển.');
+      await this.pump();
+    }
+    if(!this.cur){ if(!this.q.length) throw Error('Không giải mã được khung nào của clip.'); this.cur=this.q.shift(); }
+    return {img:this.cur,w:this.cur.displayWidth,h:this.cur.displayHeight,rot:this.track.rotation};
+  }
+  close(){ this.cur?.close(); this.cur=null; for(const f of this.q) f.close(); this.q=[]; try{ if(this.dec.state!=='closed') this.dec.close(); }catch{} }
 }

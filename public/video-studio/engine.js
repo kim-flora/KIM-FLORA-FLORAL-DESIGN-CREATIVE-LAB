@@ -18,112 +18,208 @@ export function newProject(name='Video mới'){
     canvas:{ratio:'9:16', bg:'black'}, export:{short:1080, fps:30, quality:'high'},
     targetDuration:null, originalAudio:true, mediaIds:[], clips:[], audio:[], texts:[] };
 }
-export function newClip(media, at=0){
+export function newClip(media){
   const isImage=media.type==='image';
   return { id:uid('c'), mediaId:media.id, kind:isImage?'image':'video', in:0, out:isImage?3:(media.duration||0),
     hold:3, speed:1, volume:1, muted:false, fadeIn:0, fadeOut:0,
-    geo:{fit:'fill', scale:1, x:0, y:0, rotate:0, flipH:false, flipV:false}, color:emptyColor() };
+    geo:{fit:'fill', scale:1, x:0, y:0, rotate:0, angle:0, flipH:false, flipV:false, crop:null}, keys:[],
+    transition:{type:'none', dur:.6}, color:emptyColor() };
 }
+
+// ---------- transitions ----------
+export const transitions = {
+  none:'Không (cắt thẳng)', crossfade:'Hòa tan', white:'Chớp trắng', black:'Qua màu đen', 'slide-left':'Trượt sang trái',
+  'slide-up':'Trượt lên', 'push-left':'Đẩy sang trái', 'wipe-left':'Quét ngang', 'wipe-down':'Quét dọc', 'zoom-in':'Phóng vào',
+  'zoom-out':'Thu nhỏ', blur:'Nhòe mờ', circle:'Mở vòng tròn', spin:'Xoáy nhẹ'
+};
+const smooth=v=>v*v*(3-2*v);
+// Length of the overlap into clip i (0 for the first clip and for a hard cut).
+function transLen(c, prevLen, len){
+  const tr=c.transition; if(!tr||tr.type==='none') return 0;
+  return Math.max(0,Math.min(tr.dur||.6, prevLen*.5, len*.5));
+}
+
 // Timeline length of a clip in seconds.
 export const clipLength = c => c.kind==='video' ? Math.max(0,(c.out-c.in)/(c.speed||1)) : Math.max(.1,c.hold||3);
+// Clips play in order; a transition overlaps a clip with the end of the previous one.
 export function segments(project){
-  let t=0; return project.clips.map(c=>{ const len=clipLength(c), seg={clip:c,start:t,end:t+len}; t+=len; return seg; });
+  let t=0, prevLen=0; return project.clips.map((c,i)=>{
+    const len=clipLength(c), tr=i?transLen(c,prevLen,len):0, start=Math.max(0,t-tr);
+    const seg={clip:c,index:i,start,end:start+len,trans:tr}; t=seg.end; prevLen=len; return seg;
+  });
 }
 export const duration = p => segments(p).reduce((m,s)=>Math.max(m,s.end),0);
-export function segmentAt(project,t){
-  const segs=segments(project); if(!segs.length) return null;
-  return segs.find(s=>t>=s.start&&t<s.end) || (t>=segs[segs.length-1].end-1e-6?segs[segs.length-1]:segs[0]);
+// Up to two clips visible at t (outgoing first). Past the end, the last clip.
+export function activeSegments(project,t){
+  const segs=segments(project); if(!segs.length) return [];
+  const on=segs.filter(s=>t>=s.start&&t<s.end);
+  return on.length?on.slice(-2):(t>=segs[segs.length-1].end-1e-6?[segs[segs.length-1]]:[segs[0]]);
 }
+export function segmentAt(project,t){ const a=activeSegments(project,t); return a[a.length-1]||null; }
 // Source time shown for timeline time t (clamped inside the clip).
 export function sourceTime(seg,t){
   const c=seg.clip; if(c.kind!=='video') return c.in||0;
   return Math.min(c.out-1/120, Math.max(c.in, c.in+(t-seg.start)*(c.speed||1)));
 }
+// Dip-to-black fades set on the clip itself (separate from transitions).
 export function fadeAt(seg,t){
   const c=seg.clip, a=t-seg.start, b=seg.end-t;
   let f=1; if(c.fadeIn>0) f=Math.min(f,a/c.fadeIn); if(c.fadeOut>0) f=Math.min(f,b/c.fadeOut);
   return Math.max(0,Math.min(1,f));
 }
+// Audio gain of a clip at t: its own fades plus the crossfade of transitions.
+export function audioGainAt(segs,seg,t){
+  let g=fadeAt(seg,t);
+  if(seg.trans>0) g*=Math.min(1,(t-seg.start)/seg.trans);
+  const next=segs[seg.index+1]; if(next&&next.trans>0&&t>next.start) g*=Math.max(0,1-(t-next.start)/next.trans);
+  return Math.max(0,Math.min(1,g))*(seg.clip.volume??1);
+}
 export function splitClip(project, clipId, t){
   const segs=segments(project), i=segs.findIndex(s=>s.clip.id===clipId); if(i<0) return false;
   const s=segs[i], c=s.clip; if(t<=s.start+.05||t>=s.end-.05) return false;
-  const b=structuredClone(c); b.id=uid('c');
+  const b=structuredClone(c); b.id=uid('c'); const local=t-s.start;
   if(c.kind==='video'){ const st=sourceTime(s,t); c.out=st; b.in=st; }
-  else { c.hold=t-s.start; b.hold=s.end-t; }
-  c.fadeOut=0; b.fadeIn=0;
+  else { c.hold=local; b.hold=s.end-t; }
+  // Keep motion continuous: each half gets the keyframes on its side, re-timed.
+  if(c.keys?.length){ const mid=geoAt(c,local); c.keys=[...c.keys.filter(k=>k.t<local),{t:local,...pick(mid)}];
+    b.keys=[{t:0,...pick(mid)},...b.keys.filter(k=>k.t>local).map(k=>({...k,t:k.t-local}))]; }
+  c.fadeOut=0; b.fadeIn=0; b.transition={type:'none',dur:c.transition?.dur||.6};
   project.clips.splice(i+1,0,b); return b.id;
 }
 
+// ---------- keyframes ----------
+export const keyFields=['scale','x','y','angle'];
+const pick=g=>Object.fromEntries(keyFields.map(k=>[k,g[k]??(k==='scale'?1:0)]));
+// Geometry of a clip at clip-local time (seconds from its start), keyframes eased in and out.
+export function geoAt(c,local){
+  const g=c.geo, keys=c.keys; if(!keys?.length) return g;
+  const ks=[...keys].sort((a,b)=>a.t-b.t);
+  let v;
+  if(local<=ks[0].t) v=ks[0]; else if(local>=ks[ks.length-1].t) v=ks[ks.length-1];
+  else { const i=ks.findIndex(k=>k.t>local), a=ks[i-1], b=ks[i], u=smooth((local-a.t)/Math.max(1e-6,b.t-a.t));
+    v=Object.fromEntries(keyFields.map(k=>[k,(a[k]??0)+((b[k]??0)-(a[k]??0))*u])); }
+  return {...g, ...pick(v)};
+}
+export const motionPresets = {
+  'zoom-in':{name:'Zoom vào chậm', keys:len=>[{t:0,scale:1,x:0,y:0,angle:0},{t:len,scale:1.18,x:0,y:0,angle:0}]},
+  'zoom-out':{name:'Zoom ra', keys:len=>[{t:0,scale:1.2,x:0,y:0,angle:0},{t:len,scale:1,x:0,y:0,angle:0}]},
+  'pan-right':{name:'Lướt trái → phải', keys:len=>[{t:0,scale:1.15,x:-.06,y:0,angle:0},{t:len,scale:1.15,x:.06,y:0,angle:0}]},
+  'pan-up':{name:'Lướt dưới → trên', keys:len=>[{t:0,scale:1.15,x:0,y:.06,angle:0},{t:len,scale:1.15,x:0,y:-.06,angle:0}]},
+  'zoom-detail':{name:'Zoom vào chi tiết giữa', keys:len=>[{t:0,scale:1,x:0,y:0,angle:0},{t:len*.6,scale:1.35,x:0,y:0,angle:0},{t:len,scale:1.35,x:0,y:0,angle:0}]},
+  'tilt':{name:'Xoay nhẹ + zoom', keys:len=>[{t:0,scale:1.08,x:0,y:0,angle:-2},{t:len,scale:1.16,x:0,y:0,angle:2}]}
+};
+
+// ---------- compositor ----------
+// layers: [{seg, src, sw, sh, rot}] with the outgoing clip first during a transition.
 export class Compositor {
-  constructor(){ this.color=new ColorRenderer(); this.presets=null; this.small=document.createElement('canvas'); }
-  // src: drawable showing the right frame; sw/sh its pixel size.
-  compose(ctx,W,H,project,seg,t,src,sw,sh,view={}){
+  constructor(){ this.color=new ColorRenderer(); this.presets=null; this.small=document.createElement('canvas'); this.bufs=[document.createElement('canvas'),document.createElement('canvas')]; }
+  drawLayer(ctx,W,H,project,L,t,view){
     const bg=project.canvas.bg||'black';
-    ctx.save(); ctx.globalAlpha=1; ctx.filter='none';
     ctx.fillStyle=bg==='blur'||bg==='black'?'#000':bg; ctx.fillRect(0,0,W,H);
-    if(seg&&src&&sw&&sh){
-      if(bg==='blur'){
-        // Low-resolution blurred backdrop of the raw frame; it only fills empty borders.
-        const s=this.small, k=Math.max(W,H)/160; s.width=Math.max(2,Math.round(W/k)); s.height=Math.max(2,Math.round(H/k));
-        const sc=s.getContext('2d'), cover=Math.max(s.width/sw,s.height/sh);
-        sc.filter='blur(4px)'; sc.drawImage(src,(s.width-sw*cover)/2,(s.height-sh*cover)/2,sw*cover,sh*cover);
-        ctx.imageSmoothingQuality='high'; ctx.drawImage(s,-W*.05,-H*.05,W*1.1,H*1.1);
-        ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fillRect(0,0,W,H);
-      }
-      const settings=effectiveSettings(seg.clip.color, this.presets||undefined);
-      const out=this.color.render(src,sw,sh,W,H,settings,seg.clip.geo,view);
-      ctx.drawImage(out,0,0);
-      const f=fadeAt(seg,t); if(f<1){ ctx.fillStyle=`rgba(0,0,0,${1-f})`; ctx.fillRect(0,0,W,H); }
+    if(!L?.src||!L.sw||!L.sh) return;
+    const c=L.seg.clip, geo0=geoAt(c,t-L.seg.start), geo=L.rot?{...geo0,rotate:(geo0.rotate||0)+L.rot}:geo0;
+    if(bg==='blur'){
+      // Low-resolution blurred backdrop of the raw frame; it only fills empty borders.
+      const s=this.small, k=Math.max(W,H)/160; s.width=Math.max(2,Math.round(W/k)); s.height=Math.max(2,Math.round(H/k));
+      const sc=s.getContext('2d'), swap=((geo.rotate||0)%180)!==0, vw=swap?L.sh:L.sw, vh=swap?L.sw:L.sh, cover=Math.max(s.width/vw,s.height/vh);
+      sc.save(); sc.filter='blur(4px)'; sc.translate(s.width/2,s.height/2); sc.rotate((geo.rotate||0)*Math.PI/180);
+      sc.drawImage(L.src,-L.sw*cover/2,-L.sh*cover/2,L.sw*cover,L.sh*cover); sc.restore();
+      ctx.imageSmoothingQuality='high'; ctx.drawImage(s,-W*.05,-H*.05,W*1.1,H*1.1);
+      ctx.fillStyle='rgba(0,0,0,.18)'; ctx.fillRect(0,0,W,H);
+    }
+    const settings=effectiveSettings(c.color, this.presets||undefined);
+    ctx.drawImage(this.color.render(L.src,L.sw,L.sh,W,H,settings,geo,view),0,0);
+    const f=fadeAt(L.seg,t); if(f<1){ ctx.fillStyle=`rgba(0,0,0,${1-f})`; ctx.fillRect(0,0,W,H); }
+  }
+  compose(ctx,W,H,project,layers,t,view={}){
+    ctx.save(); ctx.globalAlpha=1; ctx.filter='none';
+    if(!layers?.length){ ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H); }
+    else if(layers.length===1||!layers[1].seg.trans) this.drawLayer(ctx,W,H,project,layers[layers.length-1],t,view);
+    else {
+      const [A,B]=layers, buf=this.bufs.map(b=>{ if(b.width!==W||b.height!==H){ b.width=W; b.height=H; } return b.getContext('2d'); });
+      this.drawLayer(buf[0],W,H,project,A,t,view); this.drawLayer(buf[1],W,H,project,B,t,view);
+      const p=smooth(Math.max(0,Math.min(1,(t-B.seg.start)/B.seg.trans)));
+      blend(ctx,W,H,buf[0].canvas,buf[1].canvas,p,B.seg.clip.transition.type);
     }
     drawTexts(ctx,W,H,project.texts,t);
     ctx.restore();
   }
 }
+function blend(ctx,W,H,a,b,p,type){
+  const at=(img,x=0,y=0,s=1,alpha=1)=>{ ctx.save(); ctx.globalAlpha=alpha; ctx.translate(W/2+x,H/2+y); ctx.scale(s,s); ctx.drawImage(img,-W/2,-H/2,W,H); ctx.restore(); };
+  ctx.fillStyle='#000'; ctx.fillRect(0,0,W,H);
+  switch(type){
+    case 'white': case 'black': { const col=type==='white'?'255,255,255':'0,0,0';
+      if(p<.5){ at(a); ctx.fillStyle=`rgba(${col},${p*2})`; } else { at(b); ctx.fillStyle=`rgba(${col},${(1-p)*2})`; } ctx.fillRect(0,0,W,H); break; }
+    case 'slide-left': at(a); at(b,(1-p)*W); break;
+    case 'slide-up': at(a); at(b,0,(1-p)*H); break;
+    case 'push-left': at(a,-p*W); at(b,(1-p)*W); break;
+    case 'wipe-left': at(a); ctx.save(); ctx.beginPath(); ctx.rect((1-p)*W,0,p*W+1,H); ctx.clip(); at(b); ctx.restore(); break;
+    case 'wipe-down': at(a); ctx.save(); ctx.beginPath(); ctx.rect(0,0,W,p*H+1); ctx.clip(); at(b); ctx.restore(); break;
+    case 'zoom-in': at(b); at(a,0,0,1+p*.6,1-p); break;
+    case 'zoom-out': at(a,0,0,1-p*.25,1); at(b,0,0,1.25-p*.25,p); break;
+    case 'blur': { const m=Math.max(W,H)/45; ctx.save(); ctx.filter=`blur(${(p*m).toFixed(1)}px)`; at(a); ctx.filter=`blur(${((1-p)*m).toFixed(1)}px)`; at(b,0,0,1,p); ctx.restore(); break; }
+    case 'circle': at(a); ctx.save(); ctx.beginPath(); ctx.arc(W/2,H/2,p*Math.hypot(W,H)/2+1,0,Math.PI*2); ctx.clip(); at(b); ctx.restore(); break;
+    case 'spin': { ctx.save(); ctx.translate(W/2,H/2); ctx.rotate((p<.5?p:p-1)*.35); ctx.translate(-W/2,-H/2);
+      const s=1.2; if(p<.5) at(a,0,0,s); else at(b,0,0,s); ctx.restore(); ctx.save(); ctx.globalAlpha=Math.max(0,1-Math.abs(p-.5)*4)*.6; ctx.fillStyle='#fff'; ctx.fillRect(0,0,W,H); ctx.restore(); break; }
+    default: at(a); at(b,0,0,1,p); // crossfade
+  }
+}
 
-// ---------- Preview player ----------
-// One hidden <video> per media file; music plays through <audio> elements.
+// ---------- preview player ----------
+// Two <video> slots per media file, so a clip can transition into another part
+// of the same file. Music plays through <audio> elements.
 export class Player {
   constructor({canvas, getProject, getMedia, onTime, onState, compositor}){
     Object.assign(this,{canvas,getProject,getMedia,onTime,onState,compositor});
     this.ctx=canvas.getContext('2d'); this.t=0; this.playing=false; this.view={};
-    this.els=new Map(); this.music=new Map(); this.raf=0; this.pending=null;
+    this.els=new Map(); this.music=new Map(); this.raf=0;
   }
-  element(media){
-    let el=this.els.get(media.id);
+  element(media,slot=0){
+    const key=media.id+'#'+(media.type==='image'?0:slot);
+    let el=this.els.get(key);
     if(!el){
       el=document.createElement(media.type==='image'?'img':'video');
-      if(el.tagName==='VIDEO'){ el.preload='auto'; el.playsInline=true; el.preservesPitch=false; el.addEventListener('seeked',()=>{ if(!this.playing) this.draw(); }); el.addEventListener('loadeddata',()=>{ if(!this.playing) this.draw(); }); }
+      if(el.tagName==='VIDEO'){ el.preload='auto'; el.playsInline=true; el.preservesPitch=false; el.muted=true;
+        el.addEventListener('seeked',()=>{ if(!this.playing) this.draw(); }); el.addEventListener('loadeddata',()=>{ if(!this.playing) this.draw(); }); }
       else el.addEventListener('load',()=>this.draw());
-      el.src=media.url; this.els.set(media.id,el);
+      el.src=media.url; this.els.set(key,el);
     }
     return el;
   }
-  release(mediaId){ const el=this.els.get(mediaId); if(el){ el.pause?.(); el.removeAttribute('src'); el.load?.(); this.els.delete(mediaId); } }
+  segElement(seg){ const m=this.getMedia(seg.clip.mediaId); return m?.url?this.element(m,seg.index%2):null; }
+  release(mediaId){ for(const [k,el] of [...this.els]) if(k.startsWith(mediaId+'#')){ el.pause?.(); el.removeAttribute('src'); el.load?.(); this.els.delete(k); } }
   size(){ return [this.canvas.width,this.canvas.height]; }
+  layers(){
+    const p=this.getProject(), out=[];
+    for(const seg of activeSegments(p,this.t)){
+      const el=this.segElement(seg); if(!el){ out.push({seg,missing:true}); continue; }
+      const ready=el.tagName==='IMG'?el.complete&&el.naturalWidth:el.readyState>=2;
+      if(ready) out.push({seg,src:el,sw:el.videoWidth||el.naturalWidth,sh:el.videoHeight||el.naturalHeight});
+    }
+    return out;
+  }
   draw(){
     const p=this.getProject(); if(!p) return;
-    const [W,H]=this.size(), seg=segmentAt(p,this.t);
-    if(!seg){ this.compositor.compose(this.ctx,W,H,p,null,this.t); return; }
-    const m=this.getMedia(seg.clip.mediaId);
-    if(!m||!m.url){ this.compositor.compose(this.ctx,W,H,p,null,this.t); this.ctx.fillStyle='#fff'; this.ctx.font=`${Math.round(H/30)}px Inter, Arial`; this.ctx.textAlign='center'; this.ctx.fillText('Thiếu tệp gốc – hãy liên kết lại',W/2,H/2); return; }
-    const el=this.element(m);
-    const ready=el.tagName==='IMG'?el.complete&&el.naturalWidth:el.readyState>=2;
-    if(!ready) return;
-    const sw=el.videoWidth||el.naturalWidth, sh=el.videoHeight||el.naturalHeight;
-    this.compositor.compose(this.ctx,W,H,p,seg,this.t,el,sw,sh,this.view);
+    const [W,H]=this.size(), layers=this.layers();
+    this.compositor.compose(this.ctx,W,H,p,layers.filter(l=>!l.missing),this.t,this.view);
+    if(layers.some(l=>l.missing)){ const c=this.ctx; c.fillStyle='#fff'; c.font=`${Math.round(H/30)}px Inter, Arial`; c.textAlign='center'; c.fillText('Thiếu tệp gốc – hãy liên kết lại',W/2,H/2); }
   }
   seek(t){
     const p=this.getProject(); if(!p) return; this.t=Math.max(0,Math.min(t,Math.max(0,duration(p)-1e-3)));
-    const seg=segmentAt(p,this.t);
-    if(seg){ const m=this.getMedia(seg.clip.mediaId); if(m?.url){ const el=this.element(m); if(el.tagName==='VIDEO'){ const st=sourceTime(seg,this.t); if(Math.abs(el.currentTime-st)>1/240) el.currentTime=st; else this.draw(); } else this.draw(); } else this.draw(); }
-    else this.draw();
+    let waiting=false;
+    for(const seg of activeSegments(p,this.t)){
+      const el=this.segElement(seg); if(el?.tagName!=='VIDEO') continue;
+      const st=sourceTime(seg,this.t); if(Math.abs(el.currentTime-st)>1/240){ el.currentTime=st; waiting=true; }
+    }
+    if(!waiting) this.draw();
     if(this.playing) this.syncMusic(true);
     this.onTime?.(this.t);
   }
   play(){
-    const p=this.getProject(); if(!p.clips.length) return;
+    const p=this.getProject(); if(!p?.clips.length) return;
     if(this.t>=duration(p)-.05) this.t=0;
-    this.playing=true; this.onState?.(true); this.active=null; this.clock=performance.now(); this.loop();
+    this.playing=true; this.onState?.(true); this.clock=performance.now(); this.loop();
   }
   pause(){
     this.playing=false; cancelAnimationFrame(this.raf);
@@ -132,27 +228,27 @@ export class Player {
     this.onState?.(false); this.draw();
   }
   toggle(){ this.playing?this.pause():this.play(); }
+  // The timeline clock runs on wall time; videos follow it and the clock waits
+  // while a needed video is still loading or seeking.
   loop(){
     if(!this.playing) return;
-    const p=this.getProject(), total=duration(p), now=performance.now(), dt=(now-this.clock)/1000; this.clock=now;
-    const seg=segmentAt(p,this.t); if(!seg){ this.pause(); return; }
-    const c=seg.clip, m=this.getMedia(c.mediaId), el=m?.url?this.element(m):null;
-    if(this.active!==seg.clip.id){
-      for(const [id,e] of this.els) if(e!==el) e.pause?.();
-      this.active=seg.clip.id;
-      if(el?.tagName==='VIDEO'&&c.kind==='video'){ el.playbackRate=c.speed||1; el.currentTime=sourceTime(seg,this.t); el.play().catch(()=>{}); }
-      else if(el?.tagName==='VIDEO'){ el.pause(); el.currentTime=c.in; } // freeze frame
-    }
-    if(el?.tagName==='VIDEO'&&c.kind==='video'){
-      el.muted=c.muted||!p.originalAudio; el.volume=Math.max(0,Math.min(1,(c.volume??1)*fadeAt(seg,this.t)));
+    const p=this.getProject(), total=duration(p), now=performance.now(), dt=Math.min(.1,(now-this.clock)/1000); this.clock=now;
+    const segs=segments(p), act=activeSegments(p,this.t), used=new Set();
+    let stall=false;
+    for(const seg of act){
+      const el=this.segElement(seg); if(el?.tagName!=='VIDEO') continue; used.add(el);
+      const c=seg.clip, st=sourceTime(seg,this.t);
+      el.muted=c.kind!=='video'||c.muted||!p.originalAudio;
+      el.volume=Math.max(0,Math.min(1,audioGainAt(segs,seg,this.t)));
+      if(c.kind!=='video'){ if(!el.paused) el.pause(); if(Math.abs(el.currentTime-st)>.02) el.currentTime=st; continue; }
       if(el.playbackRate!==(c.speed||1)) el.playbackRate=c.speed||1;
-      if(!el.paused&&!el.seeking) this.t=seg.start+(el.currentTime-c.in)/(c.speed||1);
-      if(el.currentTime>=c.out-1/60||el.ended) this.t=seg.end;
-    } else this.t+=dt;
-    if(this.t>=seg.end-1e-4){
-      el?.pause?.(); this.t=seg.end; this.active=null;
-      if(this.t>=total-1e-4){ this.t=total; this.pause(); this.onTime?.(this.t); return; }
+      if(el.paused){ el.currentTime=st; el.play().catch(()=>{}); stall=true; }
+      else if(!el.seeking&&Math.abs(el.currentTime-st)>.25) el.currentTime=st;
+      if(el.readyState<3||el.seeking) stall=true;
     }
+    for(const el of this.els.values()) if(!used.has(el)&&!el.paused) el.pause?.();
+    if(!stall) this.t+=dt;
+    if(this.t>=total-1e-4){ this.t=total; this.pause(); this.onTime?.(this.t); return; }
     this.syncMusic(false); this.draw(); this.onTime?.(this.t);
     this.raf=requestAnimationFrame(()=>this.loop());
   }
@@ -172,5 +268,5 @@ export class Player {
     }
     for(const [id,el] of this.music) if(!p.audio.some(a=>a.id===id)){ el.pause(); this.music.delete(id); }
   }
-  dispose(){ this.pause(); for(const id of [...this.els.keys()]) this.release(id); for(const a of this.music.values()){ a.pause(); a.removeAttribute('src'); } this.music.clear(); }
+  dispose(){ this.pause(); for(const [k,el] of [...this.els]){ el.pause?.(); el.removeAttribute('src'); el.load?.(); } this.els.clear(); for(const a of this.music.values()){ a.pause(); a.removeAttribute('src'); } this.music.clear(); }
 }

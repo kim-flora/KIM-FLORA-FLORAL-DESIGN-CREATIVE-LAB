@@ -143,7 +143,8 @@ uniform float basic, useLut, hslOn;
 uniform vec3 hslAdj[8]; uniform float hslCenter[8];
 uniform float fineR, coarseR;
 uniform float smoothAmt, skinBright, skinR;  // beauty: 0..1, 0..1, blur radius in source px
-uniform vec4 eyes[4];                        // output px centre (xy), radius px (z), strength (w)
+uniform vec4 eyes[4];
+uniform float keyOn, keySim, keySmooth, keySpill; uniform vec2 keyCC;   // chroma key (green/blue screen)                        // output px centre (xy), radius px (z), strength (w)
 
 vec4 tap(vec2 uv){ return textureLod(src, crop.xy + clamp(uv,0.,1.)*crop.zw, 0.); }
 vec4 tapL(vec2 uv,float l){ return textureLod(src, crop.xy + clamp(uv,0.,1.)*crop.zw, l); }
@@ -167,6 +168,9 @@ float skinMask(vec3 c){
   float y=dot(c,vec3(.299,.587,.114)), cb=.5-.1687*c.r-.3313*c.g+.5*c.b, cr=.5+.5*c.r-.4187*c.g-.0813*c.b;
   return smoothstep(.12,.22,y)*smoothstep(.515,.545,cr)*(1.-smoothstep(.665,.70,cr))*smoothstep(.355,.385,cb)*(1.-smoothstep(.505,.53,cb));
 }
+vec2 cbcr(vec3 c){ return vec2(.5-.1687*c.r-.3313*c.g+.5*c.b, .5+.5*c.r-.4187*c.g-.0813*c.b); }
+// Chroma key: transparent where the source chroma is close to the key colour, soft edge over keySmooth.
+float keyAlpha(vec3 c){ return keyOn>.5 ? smoothstep(keySim, keySim+keySmooth, distance(cbcr(c), keyCC)) : 1.; }
 void main(){
   vec2 px = vec2(o.x, 1.-o.y) * outSize;
   bool beauty = !(bypass>.5 || (splitX>=0. && o.x<splitX));
@@ -176,7 +180,8 @@ void main(){
   vec2 uv = q.xy;
   if(uv.x<0.||uv.y<0.||uv.x>1.||uv.y>1.){ outColor=vec4(0.); return; }
   vec4 base = tap(uv);
-  if(!beauty){ outColor=vec4(base.rgb,1.); return; }
+  float ka = keyAlpha(base.rgb);
+  if(!beauty){ outColor=vec4(base.rgb,ka); return; }
   if(smoothAmt>0.||skinBright>0.){
     float m=skinMask(base.rgb);
     if(m>0.){
@@ -251,8 +256,20 @@ void main(){
     vec3 f=c/255.*(255./256.)+.5/256.;
     c=vec3(texture(lut,vec2(f.r,.5)).r,texture(lut,vec2(f.g,.5)).g,texture(lut,vec2(f.b,.5)).b)*255.;
   }
-  outColor=vec4(c/255.,1.);
+  if(keyOn>.5&&keySpill>0.){
+    // Spill suppression: pull the key colour's chroma out of edges and reflections, keep brightness.
+    vec3 f=c/255.; float y=dot(f,vec3(.299,.587,.114)); vec2 v=cbcr(f)-.5, kd=normalize(keyCC-.5+1e-5);
+    float pr=dot(v,kd), w=1.-smoothstep(keySim, keySim+keySmooth+.25, distance(cbcr(base.rgb),keyCC));
+    if(pr>0.) v-=kd*pr*keySpill*max(w,.35);
+    c=clamp(vec3(y+1.402*v.y, y-.344136*v.x-.714136*v.y, y+1.772*v.x),0.,1.)*255.;
+  }
+  outColor=vec4(c/255.,ka);
 }`;
+
+function hexRgb(h){ const m=/^#?([0-9a-f]{6})$/i.exec(h||''); const n=m?parseInt(m[1],16):0x00b140; return [(n>>16&255)/255,(n>>8&255)/255,(n&255)/255]; }
+// Clip/PiP chroma key settings, or null when off.
+export const keyOf = o => o?.key?.on ? o.key : null;
+export function newKey(){ return {on:true,color:'#00b140',sim:40,smooth:20,spill:50}; }
 
 function compile(gl,type,src){
   const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
@@ -298,7 +315,7 @@ export class ColorRenderer {
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(prog,'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
     this.u = {};
-    for(const n of ['smoothAmt','skinBright','skinR','eyes','src','lut','outSize','srcSize','toSrc','crop','bypass','splitX','gain','contr','satur','warm','tint','hi','sh','wh','bl','vib','clar','sharp','gammaExp','basic','useLut','hslOn','hslAdj','hslCenter','fineR','coarseR'])
+    for(const n of ['keyOn','keySim','keySmooth','keySpill','keyCC','smoothAmt','skinBright','skinR','eyes','src','lut','outSize','srcSize','toSrc','crop','bypass','splitX','gain','contr','satur','warm','tint','hi','sh','wh','bl','vib','clar','sharp','gammaExp','basic','useLut','hslOn','hslAdj','hslCenter','fineR','coarseR'])
       this.u[n] = gl.getUniformLocation(prog,n);
     this.tex = this.texture(); this.lutTex = this.texture();
     gl.uniform1i(this.u.src,0); gl.uniform1i(this.u.lut,1);
@@ -327,6 +344,9 @@ export class ColorRenderer {
     gl.uniform2f(u.outSize,outW,outH); gl.uniform2f(u.srcSize,srcW,srcH);
     gl.uniformMatrix3fv(u.toSrc,false,sourceMatrix(outW,outH,srcW,srcH,geo));
     const c=geo.crop||{x:0,y:0,w:1,h:1}; gl.uniform4f(u.crop,c.x,c.y,c.w,c.h);
+    { const k=extras.key; gl.uniform1f(u.keyOn,k?1:0);
+      if(k){ const [r,g,b]=hexRgb(k.color||'#00b140'); gl.uniform2f(u.keyCC,.5-.1687*r-.3313*g+.5*b,.5+.5*r-.4187*g-.0813*b);
+        gl.uniform1f(u.keySim,.02+.28*(k.sim??40)/100); gl.uniform1f(u.keySmooth,.005+.2*(k.smooth??20)/100); gl.uniform1f(u.keySpill,(k.spill??50)/100); } }
     gl.uniform1f(u.bypass,view.bypass?1:0); gl.uniform1f(u.splitX,view.split??-1);
     gl.uniform1f(u.basic,(s.light||s.contrast||s.temp||s.sat)?1:0);
     gl.uniform1f(u.gain,2**((s.light||0)/65)); gl.uniform1f(u.contr,2**((s.contrast||0)/65));

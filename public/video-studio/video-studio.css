@@ -367,3 +367,8 @@
 .vs-sticker-grid button span{font-size:10.5px;line-height:1.15;text-align:center}
 .vs-chips button[data-sticker-group]{font-size:11.5px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:#fff;cursor:pointer}
 .vs-chips button[data-sticker-group][aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+/* Clip inspector tabs (CapCut-style): wrap instead of squeezing */
+.vs-subtabs{flex-wrap:wrap;row-gap:2px}
+.vs-subtabs button{padding:6px 8px}
+.vs-chips [data-mask-kind]{font-family:inherit;font-size:11.5px;padding:3px 9px;background:#fff}
+.vs-chips [data-mask-kind][aria-pressed="true"]{background:var(--terra,#B4533A);color:#fff;border-color:transparent}

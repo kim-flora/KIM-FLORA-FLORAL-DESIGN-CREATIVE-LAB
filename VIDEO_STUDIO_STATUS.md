@@ -153,3 +153,15 @@ Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebG
 - Ô bộ lọc hiện ảnh thu nhỏ của chính clip đã áp preset (thay cho ô màu chung chung).
 - Sửa lỗi: chọn preset có đường cong (Cinematic Film, Hoa Pastel) rồi đổi sang preset khác vẫn giữ đường cong cũ. Giờ đường cong của preset trước được bỏ, trừ khi người dùng đã tự sửa.
 - Đo trên 4 ảnh floral-proofs; chưa thử trên video quay thật (đèn vàng, ngược sáng).
+
+## Bố cục kiểu CapCut + Mặt nạ, Hòa trộn, Xóa phông (08/12)
+
+- Cột trái chỉ còn thư viện để thêm: Media · Âm thanh · Chữ · Sticker · Chuyển cảnh · Bộ lọc · Mẫu. Tab "Điều chỉnh" bỏ khỏi cột trái; nút "+ Lớp điều chỉnh" chuyển sang tab Bộ lọc.
+- Chọn clip → khung phải chia tab: Cơ bản (khung hình, chuyển động/keyframe, crop) · Âm thanh · Tốc độ (hoặc Thời lượng với ảnh) · Hoạt ảnh (hiện/tắt dần, chuyển cảnh) · Mặt nạ (mặt nạ, xóa phông, tách chủ thể) · Màu (Làm đẹp, Ánh sáng, Màu sắc, HSL, Đường cong, Hiệu ứng).
+- Lớp phủ video/ảnh (PiP): tab Cơ bản · Mặt nạ & phông · Hòa trộn · Âm thanh.
+- Mặt nạ (mask.js): tuyến tính, gương, tròn/elip, chữ nhật bo góc, trái tim, ngôi sao; vị trí, kích thước, xoay, làm mềm cạnh, đảo ngược; đường viền vàng nét đứt trên khung xem trước khi đang mở tab Mặt nạ. Clip: phần bị che hiện nền khung hình; lớp phủ: lộ video bên dưới.
+- Xóa phông theo màu (chroma key trong shader color.js): màu nền (xanh lá / xanh dương / chọn màu / hút màu trên khung xem trước), độ mạnh, làm mềm viền, khử viền ám màu. Clip lấy mẫu màu từ khung gốc chưa chỉnh màu.
+- Hòa trộn cho lớp phủ: 15 chế độ (Nhân, Màn hình, Lớp phủ, Ánh sáng dịu/gắt, Tối/Sáng hơn, Cộng…).
+- Dữ liệu: thêm trường tùy chọn `mask`, `key` (clip và lớp phủ), `blend` (lớp phủ). Dự án cũ không có các trường này → tắt, không cần chuyển đổi.
+- Đã kiểm chứng tự động: phông xanh của clip → nền đen, chủ thể giữ nguyên; lớp phủ phông xanh trên video hoa → còn 0 điểm ảnh xanh; mặt nạ tròn/tim; hòa trộn Nhân; xuất 1080×1920 không lỗi; hồi quy ui-layers, ui-behind, sel, stkui, tlrows đạt.
+- Chưa kiểm chứng: phông xanh quay thật (ánh sáng không đều, tóc, nhòe chuyển động).

@@ -194,7 +194,7 @@ function drawOutro(ctx,W,H,o,t){
 }
 // Rounded-rectangle path (radius in px).
 function rrect(ctx,x,y,w,h,r){ r=Math.max(0,Math.min(r,w/2,h/2)); ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-function drawPip(ctx,W,H,o,t,frame){
+function drawPip(ctx,W,H,o,t,frame,env={}){
   if(!frame?.src||!frame.sw||!frame.sh) return;
   const local=t-o.start, outA=clamp01((o.end-t)/.3), rot=((frame.rot||0)%180)!==0;
   const fw=rot?frame.sh:frame.sw, fh=rot?frame.sw:frame.sh, w=o.w*W, h=w*fh/fw;
@@ -206,7 +206,10 @@ function drawPip(ctx,W,H,o,t,frame){
   ctx.save(); ctx.globalAlpha=a; ctx.translate(o.x*W,o.y*H+dy); ctx.rotate((o.angle||0)*Math.PI/180); ctx.scale(s,s);
   const r=(o.round||0)/100*Math.min(w,h);
   ctx.save(); rrect(ctx,-w/2,-h/2,w,h,r); ctx.clip();
-  if(frame.rot){ ctx.rotate(frame.rot*Math.PI/180); ctx.drawImage(frame.src,-(rot?h:w)/2,-(rot?w:h)/2,rot?h:w,rot?w:h); }
+  if(o.blend&&o.blend!=='source-over') ctx.globalCompositeOperation=o.blend;
+  const prepped=env.prep?.(o,frame,w*s,h*s);
+  if(prepped) ctx.drawImage(prepped,-w/2,-h/2,w,h);
+  else if(frame.rot){ ctx.rotate(frame.rot*Math.PI/180); ctx.drawImage(frame.src,-(rot?h:w)/2,-(rot?w:h)/2,rot?h:w,rot?w:h); }
   else ctx.drawImage(frame.src,-w/2,-h/2,w,h);
   ctx.restore();
   if(o.border){ rrect(ctx,-w/2,-h/2,w,h,r); ctx.lineWidth=Math.max(2,W*.006); ctx.strokeStyle=o.borderColor||'#ffffff'; ctx.stroke(); }
@@ -217,7 +220,7 @@ export function drawOverlays(ctx,W,H,overlays,t,assets,env={}){
   const on=(overlays||[]).filter(o=>t>=o.start&&t<o.end);
   for(const o of on){
     if(o.kind==='adjust') env.grade?.(o);
-    else if(o.kind==='pip') drawPip(ctx,W,H,o,t,o.isImage?(()=>{ const img=assets?.get(o.mediaId); return img?{src:img,sw:img.width,sh:img.height}:null; })():env.pip?.(o));
+    else if(o.kind==='pip') drawPip(ctx,W,H,o,t,o.isImage?(()=>{ const img=assets?.get(o.mediaId); return img?{src:img,sw:img.width,sh:img.height}:null; })():env.pip?.(o),env);
     else if(o.kind==='wheel') drawWheel(ctx,W,H,o,t,assets);
     else if(o.kind==='doodle') drawDoodle(ctx,W,H,o,t);
     else if(o.kind==='image') drawSticker(ctx,W,H,o,t,assets);

@@ -1,6 +1,7 @@
 // Timeline model, frame compositor and preview player.
 // The same compose() draws every preview and every exported frame.
-import { ColorRenderer, effectiveSettings, emptyColor, isNeutral, sourceMatrix } from './color.js';
+import { ColorRenderer, effectiveSettings, emptyColor, isNeutral, sourceMatrix, keyOf } from './color.js';
+import { drawMask, maskOn } from './mask.js';
 import { maskTransform } from './subject.js';
 import { uid } from './ids.js';
 import { drawTexts, newText, textAnimations, wrapLines } from './text-fx.js';
@@ -147,7 +148,15 @@ export class Compositor {
     }
     const settings=effectiveSettings(c.color, this.presets||undefined);
     const eyes=settings.eyeBig>0&&!view.bypass?this.eyesFor(W,H,L,t,geo0,settings.eyeBig):null;
-    ctx.drawImage(this.color.render(L.src,L.sw,L.sh,W,H,settings,geo,view,{eyes}),0,0);
+    const img=this.color.render(L.src,L.sw,L.sh,W,H,settings,geo,view,{eyes,key:keyOf(c)});
+    if(maskOn(c.mask)){
+      // Shape mask: the hidden part shows the canvas background (black / colour / blurred copy).
+      const b=this.layerBuf??=document.createElement('canvas'); if(b.width!==W||b.height!==H){ b.width=W; b.height=H; }
+      const x=b.getContext('2d'); x.globalCompositeOperation='copy'; x.drawImage(img,0,0);
+      const box=boxOf(W,H,L.sw,L.sh,L.rot,geo0);
+      if(box){ x.globalCompositeOperation='destination-in'; x.drawImage(drawMask(this.maskBuf??=document.createElement('canvas'),W,H,box.cx,box.cy,box.bw,box.bh,box.rot,c.mask),0,0); }
+      x.globalCompositeOperation='source-over'; ctx.drawImage(b,0,0);
+    } else ctx.drawImage(img,0,0);
     if(!view.bypass) drawFrameFx(ctx,W,H,settings);
     const f=fadeAt(L.seg,t); if(f<1){ ctx.fillStyle=`rgba(0,0,0,${1-f})`; ctx.fillRect(0,0,W,H); }
   }
@@ -164,6 +173,16 @@ export class Compositor {
     const T=maskTransform(sourceMatrix(W,H,dw,dh,geo0),dw,dh,geo0.crop); if(!T) return null;
     const k=Math.min(1,(amount||0)/100)*.32, sc=Math.hypot(T[0],T[1]);
     return found.map(e=>{ const X=e.x*dw, Y=e.y*dh; return {x:T[0]*X+T[2]*Y+T[4], y:T[1]*X+T[3]*Y+T[5], r:Math.max(4,e.w*dw*sc*1.05), k}; });
+  }
+  // PiP with a chroma key and/or shape mask, prepared at its on-screen size w×h (null = draw as is).
+  pipPrep(o,frame,w,h){
+    const key=keyOf(o), mask=maskOn(o.mask)?o.mask:null; if(!key&&!mask) return null;
+    w=Math.max(2,Math.round(w)); h=Math.max(2,Math.round(h));
+    const b=this.pipBuf??=document.createElement('canvas'); if(b.width!==w||b.height!==h){ b.width=w; b.height=h; }
+    const x=b.getContext('2d'); x.globalCompositeOperation='copy';
+    x.drawImage(this.color.render(frame.src,frame.sw,frame.sh,w,h,this.neutral??=effectiveSettings(emptyColor()),{fit:'fill',rotate:frame.rot||0},{},{key}),0,0);
+    if(mask){ x.globalCompositeOperation='destination-in'; x.drawImage(drawMask(this.maskBuf2??=document.createElement('canvas'),w,h,w/2,h/2,w,h,0,mask),0,0); }
+    x.globalCompositeOperation='source-over'; return b;
   }
   // Adjustment layer: re-grade the frame composed so far with the layer's colour settings.
   grade(ctx,W,H,o,view){
@@ -199,7 +218,7 @@ export class Compositor {
       const q=Math.max(0,Math.min(1,(t-B.seg.start)/B.seg.trans));
       blend(ctx,W,H,buf[0].canvas,buf[1].canvas,smooth(q),B.seg.clip.transition.type,q);
     }
-    drawOverlays(ctx,W,H,project.overlays,t,this.assets,{grade:o=>this.grade(ctx,W,H,o,view),pip:o=>pips?.get(o.id)});
+    drawOverlays(ctx,W,H,project.overlays,t,this.assets,{grade:o=>this.grade(ctx,W,H,o,view),pip:o=>pips?.get(o.id),prep:(o,f,w,h)=>this.pipPrep(o,f,w,h)});
     // "Chữ sau chủ thể": behind-texts first, then the subject cut out of the frame so far, then the rest.
     const texts=project.texts||[], main=!layers?.length?null:layers.length===1||!layers[1].seg.trans?layers[layers.length-1]:null;
     const behind=texts.filter(x=>x.behind&&t>=x.start&&t<x.end&&String(x.text||'').trim());
@@ -211,6 +230,13 @@ export class Compositor {
     } else drawTexts(ctx,W,H,texts,t);
     ctx.restore();
   }
+}
+// On-screen box of a clip's picture (centre, size, rotation in output px) — what a mask is placed in.
+export function boxOf(W,H,sw,sh,rot0,geo){
+  const rot=((rot0||0)%360+360)%360, swap=rot%180!==0, dw=swap?sh:sw, dh=swap?sw:sh;
+  const T=maskTransform(sourceMatrix(W,H,dw,dh,geo),dw,dh,geo.crop); if(!T) return null;
+  const c=geo.crop||{x:0,y:0,w:1,h:1}, X=(c.x+c.w/2)*dw, Y=(c.y+c.h/2)*dh;
+  return { cx:T[0]*X+T[2]*Y+T[4], cy:T[1]*X+T[3]*Y+T[5], bw:Math.hypot(T[0],T[1])*c.w*dw, bh:Math.hypot(T[2],T[3])*c.h*dh, rot:Math.atan2(T[1],T[0]) };
 }
 // Vignette multiplies the frame by 1 - k·smoothramp(r) where r is the elliptical distance
 // (centre 0, corners 1); letterbox draws black bars, each 0.3·H·v/100 tall (v=30 → 9 %).

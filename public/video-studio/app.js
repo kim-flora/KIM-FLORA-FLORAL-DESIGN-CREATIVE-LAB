@@ -10,6 +10,7 @@ import { Assets, newWheel, newSticker, newDoodle, newOutro, newAdjust, newPip, p
 import { denoisedNow, denoiseProgress, denoiseStep } from './audio-fx.js';
 import { Subjects, FPS as MASK_FPS } from './subject.js';
 import { maskKinds, newMask, maskOn, strokeMask, blendModes } from './mask.js';
+import { analyzeMedia, planEdit, parseCommand, contourFromFrame, fallbackFrame, defaultAutoParams, autoThemes, autoStyles, autoLooks, AUTO_VERSION } from './autoedit.js';
 
 const $=(sel,el=document)=>el.querySelector(sel), $$=(sel,el=document)=>[...el.querySelectorAll(sel)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -243,8 +244,151 @@ class VideoStudio {
   renderLibrary(){
     $$('[data-lib]',this.root).forEach(b=>b.setAttribute('aria-selected',String(b.dataset.lib===this.lib)));
     if(this.lib==='adjust') this.lib='filter';
-    const f={media:()=>this.libMedia(),audio:()=>this.panelAudio('lib'),text:()=>this.panelText('lib'),sticker:()=>this.panelOverlay('lib'),trans:()=>this.libTrans(),filter:()=>this.libFilter(),adjust:()=>this.libAdjust(),style:()=>this.panelStyle()}[this.lib]||(()=>this.libMedia());
+    const f={auto:()=>this.libAuto(),media:()=>this.libMedia(),audio:()=>this.panelAudio('lib'),text:()=>this.panelText('lib'),sticker:()=>this.panelOverlay('lib'),trans:()=>this.libTrans(),filter:()=>this.libFilter(),adjust:()=>this.libAdjust(),style:()=>this.panelStyle()}[this.lib]||(()=>this.libMedia());
     const box=$('#vsLib',this.root), top=box.scrollTop, same=this.lastLib===this.lib; box.innerHTML=f(); if(same) box.scrollTop=top; this.lastLib=this.lib;
+  }
+  // ---------- "Tự dựng": rule-based auto edit (no API, nothing leaves the device) ----------
+  autoParams(){ return {...defaultAutoParams(),...(this.project.auto?.params||{}),roles:{...(this.project.auto?.params?.roles||{})}}; }
+  libAuto(){
+    const P=this.autoParams(), items=this.project.mediaIds.map(id=>this.media.get(id)).filter(m=>m&&!m.missing);
+    const vis=items.filter(m=>m.type!=='audio'), hasAudio=items.some(m=>m.type==='audio'), run=this.autoRun;
+    const opt=(o,cur)=>Object.entries(o).map(([k,l])=>`<option value="${k}" ${k===cur?'selected':''}>${esc(l)}</option>`).join('');
+    const roleSel=m=>`<select data-auto-role="${esc(m.id)}" aria-label="Vai trò của ${esc(m.name)}">${opt({process:'Quá trình',product:'Thành phẩm',keep:'Phải giữ',skip:'Bỏ qua'},P.roles[m.id]||'process')}</select>`;
+    const last=this.project.auto?.result;
+    return `<div class="vs-lib-head"><h3 class="vs-h">Tự dựng video</h3></div>
+      <p class="vs-hint">Nhập clip thật theo đúng thứ tự làm, chọn thời lượng và phong cách rồi bấm <b>Tự dựng</b>. Máy tự chọn đoạn nét, đủ sáng, ít rung; mở đầu bằng cảnh thành phẩm, giữ trình tự quá trình, kết bằng cảnh khoe sản phẩm. Chạy trên máy này, không gửi clip đi đâu. Đây là dựng theo quy tắc (độ nét, độ sáng, chuyển động, âm lượng) — chưa phải AI hiểu nội dung hình, nên hãy đánh dấu clip thành phẩm / cảnh phải giữ.</p>
+      ${vis.length?`<ol class="vs-auto-list">${vis.map(m=>`<li><span class="vs-thumb sm" ${m.thumb?`style="background-image:url('${m.thumb}')"`:''}></span><span class="vs-auto-name" title="${esc(m.name)}">${esc(m.name)}</span>${roleSel(m)}</li>`).join('')}</ol>`
+        :`<p class="vs-note">Chưa có clip. <button type="button" class="vs-link" data-lib="media">Nhập clip</button></p>`}
+      <label class="vs-field">Thời lượng<span class="vs-chips">${[9,10,15,30,60].map(d=>`<label class="vs-chip-radio"><input type="radio" name="vsAutoDur" data-auto="duration" value="${d}" ${+P.duration===d?'checked':''}>${d}s</label>`).join('')}
+        <input type="number" data-auto="duration" min="3" max="180" step="1" value="${P.duration}" aria-label="Thời lượng tùy chỉnh (giây)" style="width:64px"></span></label>
+      <label class="vs-field">Chủ đề<select data-auto="theme">${opt(autoThemes,P.theme)}</select></label>
+      <label class="vs-field">Phong cách<select data-auto="style">${opt(autoStyles,P.style)}</select></label>
+      <div class="vs-row2"><label>Hiệu ứng<select data-auto="fx">${opt({light:'Nhẹ',medium:'Vừa',heavy:'Nhiều'},P.fx)}</select></label>
+        <label>Màu<select data-auto="look">${opt(autoLooks,P.look)}</select></label></div>
+      <label class="vs-check"><input type="checkbox" data-auto="text" ${P.text?'checked':''}> Có chữ (tiêu đề, bước, kêu gọi)</label>
+      <label class="vs-check"><input type="checkbox" data-auto="keepSound" ${P.keepSound?'checked':''}> Giữ tiếng thật (giấy, kéo, cành)</label>
+      <label class="vs-check"><input type="checkbox" data-auto="music" ${P.music?'checked':''} ${hasAudio?'':'disabled'}> Có nhạc ${hasAudio?'(tệp âm thanh đầu tiên trong Media)':'— nhập tệp nhạc bạn có quyền dùng vào Media'}</label>
+      ${run?`<p class="vs-note" data-auto-status>${esc(run.label)}</p><div class="vs-progress"><span style="width:${Math.round(run.p*100)}%"></span></div><button type="button" class="vs-btn sm" data-act="autoStop">Dừng</button>`
+        :`<div class="vs-btnrow"><button type="button" class="vs-btn primary" data-act="autoRun" ${vis.length?'':'disabled'}>⚡ Tự dựng giúp tôi</button></div>
+        ${this.project.clips.some(c=>!c.auto)&&this.project.clips.length?'<p class="vs-hint">Timeline hiện tại sẽ được thay bằng bản dựng mới (chữ / sticker bạn tự thêm vẫn giữ). Bấm Hoàn tác nếu muốn quay lại.</p>':''}`}
+      ${last?`<h4 class="vs-h4">Bản dựng v${last.version}</h4><ul class="vs-auto-notes">${last.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>
+        <label class="vs-field">Sửa bằng lời<input type="text" id="vsAutoCmd" placeholder="vd: bỏ chữ, da tay sáng hơn, clip 10 giây"></label>
+        <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="autoCmd">Sửa bản dựng</button></div>
+        <p class="vs-hint">Hiểu được: thời lượng (10 giây), bỏ/thêm chữ, bỏ/thêm nhạc, giữ/tắt tiếng gốc, da tay sáng hơn, sáng/tối hơn, vẽ viền / bỏ vẽ viền, ít/nhiều hiệu ứng, nhanh/chậm hơn, tông trắng / nền tối / pastel / màu thật. Mỗi lần sửa là một bước Hoàn tác.</p>
+        ${this.autoMsg?`<p class="vs-note">${esc(this.autoMsg)}</p>`:''}`:''}`;
+  }
+  setAutoParam(t){
+    const P=this.autoParams();
+    if(t.dataset.autoRole) P.roles[t.dataset.autoRole]=t.value;
+    else { const k=t.dataset.auto; P[k]=t.type==='checkbox'?t.checked:k==='duration'?Math.max(3,Math.min(180,+t.value||15)):t.value; }
+    this.change(p=>{ p.auto={...(p.auto||{}),params:P}; },false); this.renderLibrary();
+  }
+  // Grab one source frame (for the doodle outline).
+  async frameAt(m,t){
+    if(m.type==='image'){ const img=new Image(); img.src=m.url; await img.decode(); return {src:img,w:img.naturalWidth,h:img.naturalHeight}; }
+    const v=document.createElement('video'); v.muted=true; v.src=m.url; await new Promise(r=>{ v.onloadeddata=r; setTimeout(r,6000); });
+    await new Promise(r=>{ v.onseeked=r; v.currentTime=Math.max(0,t); setTimeout(r,2000); });
+    const c=Object.assign(document.createElement('canvas'),{width:v.videoWidth,height:v.videoHeight}); c.getContext('2d').drawImage(v,0,0);
+    v.removeAttribute('src'); v.load(); return {src:c,w:c.width,h:c.height};
+  }
+  async runAuto(params){
+    const P=params||this.autoParams(), items=this.project.mediaIds.map(id=>this.media.get(id)).filter(m=>m&&!m.missing&&m.type!=='audio'&&P.roles[m.id]!=='skip');
+    if(!items.length) return this.toast('Chưa có clip để dựng.','warn');
+    this.autoCache??=new Map(); this.autoAbort=new AbortController(); this.player.pause();
+    const t0=performance.now();
+    try{
+      for(const [i,m] of items.entries()){
+        if(this.autoCache.has(m.id)) continue;
+        this.autoRun={p:i/items.length,label:`Đang đo clip ${i+1}/${items.length}: ${m.name}`}; this.renderLibrary();
+        const an=await analyzeMedia(m,{signal:this.autoAbort.signal,onProgress:f=>{ this.autoRun.p=(i+f)/items.length; const s=$('#vsLib [data-auto-status]',this.root); if(s){ s.nextElementSibling.firstElementChild.style.width=Math.round(this.autoRun.p*100)+'%'; } }});
+        this.autoCache.set(m.id,an);
+      }
+      this.autoRun={p:1,label:'Đang lập phương án dựng…'}; this.renderLibrary();
+      const plan=planEdit(items.map(m=>({...m,analysis:this.autoCache.get(m.id)})),P);
+      if(plan.error){ this.toast(plan.error,'warn'); return; }
+      await this.applyPlan(plan,P);
+      this.toast(`Đã dựng xong ${fmt(duration(this.project))} trong ${((performance.now()-t0)/1000).toFixed(1)} giây. Xem thử rồi sửa bằng lời hoặc trên timeline.`);
+      this.player.seek(0); this.player.play();
+    }catch(e){ if(e.message!=='abort'){ console.error(e); this.toast('Không dựng được: '+e.message,'warn'); } }
+    finally{ this.autoRun=null; this.autoAbort=null; this.renderLibrary(); }
+  }
+  async applyPlan(plan,P){
+    const p0=this.project, media=id=>this.media.get(id);
+    // Doodle outline from the opening frame (before the change, so the frame grab is not part of undo).
+    let doodlePts=null, contourOk=false;
+    const hook=plan.segments[0];
+    if(plan.overlays.some(o=>o.role==='doodle')){
+      const m=media(hook.mediaId), f=await this.frameAt(m,(hook.in??0)+.1).catch(()=>null);
+      const raw=f?contourFromFrame(f.src,f.w,f.h):null; contourOk=!!raw;
+      const [W,H]=outputSize(p0.canvas?.ratio||'9:16',1080), sw=f?.w||9, sh=f?.h||16, sc=Math.max(W/sw,H/sh);   // clip is placed "fill": centre crop
+      doodlePts=raw?raw.map(([x,y])=>[+((x*sw*sc-(sw*sc-W)/2)/W).toFixed(4),+((y*sh*sc-(sh*sc-H)/2)/H).toFixed(4)]):fallbackFrame();
+    }
+    this.change(p=>{
+      p.clips=[]; p.texts=p.texts.filter(x=>!x.auto); p.overlays=p.overlays.filter(x=>!x.auto); p.audio=p.audio.filter(x=>!x.auto);
+      p.originalAudio=!!P.keepSound;
+      for(const s of plan.segments){
+        const m=media(s.mediaId); if(!m) continue; const c=newClip(m); c.auto=true;
+        if(m.type==='image') c.hold=s.hold||2.5; else { c.in=s.in; c.out=s.out; c.speed=s.speed||1; }
+        c.transition={type:s.transition||'none',dur:s.transition&&s.transition!=='none'?.45:.6};
+        c.color.presetId=plan.look; c.color.intensity=85;
+        const tone=this.autoCache?.get(m.id)?.tone; if(tone) for(const [k,v] of Object.entries(tone)) c.color.adj[k]=Math.round(v*.6);
+        c.color.adj.light=(c.color.adj.light||0)+(P.light||0); if(P.skinBright) c.color.adj.skinBright=P.skinBright;
+        if(s.motion&&motionPresets[s.motion]){ const len=clipLength(c); c.keys=motionPresets[s.motion].keys(len).map(k=>({...k,t:Math.min(k.t,len)})); }
+        c.autoRole=s.role; if(s.step) c.autoStep=s.step;
+        p.clips.push(c);
+      }
+      // Transitions overlap clips; stretch the last shot (or the longest process shot) so the cut hits the chosen length.
+      { let miss=plan.T-duration(p);
+        for(const c of [p.clips[p.clips.length-1],...[...p.clips].sort((a,b)=>clipLength(b)-clipLength(a))]){
+          if(miss<=.05||!c) break; const m=media(c.mediaId);
+          if(c.kind==='image'){ c.hold+=miss; miss=0; continue; }
+          const room=Math.max(0,(m?.duration||0)-.12-c.out), add=Math.min(room,miss*(c.speed||1)); c.out+=add; miss-=add/(c.speed||1);
+          if(c.keys?.length){ const len=clipLength(c); const last=c.keys[c.keys.length-1]; if(last.t<len) last.t=len; }
+        }
+      }
+      const segs=segments(p), T=duration(p), byRole=r=>segs.filter(x=>x.clip.autoRole===r);
+      const hookSeg=byRole('hook')[0], rev=byRole('reveal').pop(), hookEnd=hookSeg?.end??2;
+      let titleStart=.15;
+      for(const o of plan.overlays){
+        if(o.role==='doodle'&&doodlePts){
+          const d=newDoodle(.05); d.auto=true; d.end=Math.max(.8,hookEnd-.04); d.drawDur=Math.min(1.4,hookEnd*.6); d.width=.007;
+          d.strokes=[{pts:doodlePts,w:.007,color:'#ffffff'}]; p.overlays.push(d); titleStart=Math.min(1.2,d.drawDur);
+        }
+        if(o.role==='stickers'){
+          const xs=doodlePts?doodlePts.map(q=>q[0]):[.2,.8], ys=doodlePts?doodlePts.map(q=>q[1]):[.25,.7];
+          const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+          const spots=[[box[0],box[1]],[box[2],box[1]+.05],[box[0]+.02,box[3]-.05],[box[2]-.02,box[3]],[(box[0]+box[2])/2,box[1]-.04]];
+          o.ids.slice(0,P.fx==='light'?2:P.fx==='medium'?4:5).forEach((id,i)=>{ const st=newSticker(.5+i*.22,null,id); st.auto=true; st.end=Math.max(st.start+.6,hookEnd-.04); st.w=.13;
+            st.x=Math.min(.92,Math.max(.08,spots[i][0])); st.y=Math.min(.9,Math.max(.08,spots[i][1])); st.anim='pop'; p.overlays.push(st); });
+        }
+        if(o.role==='outro'&&T>4){ const ou=newOutro(T-1.6,T); ou.auto=true; p.overlays.push(ou); }
+      }
+      for(const t of plan.texts){
+        if(t.role==='title'&&hookSeg){ const x=newText(titleStart,t.template); x.auto=true; x.text=t.text; x.end=Math.max(titleStart+1.2,hookEnd+.4); if(t.template==='handwrite'){ x.y=.84; x.size=Math.min(x.size||.11,.075); } p.texts.push(x); }
+        if(t.role==='cta'&&rev){ const x=newText(Math.max(rev.start,T-2.6),t.template); x.auto=true; x.text=t.text; x.end=T; p.texts.push(x); }
+        if(t.role==='steps') segs.filter(x=>x.clip.autoStep).forEach(x=>{ const y=newText(x.start+.1,t.template); y.auto=true; y.text=`Bước ${x.clip.autoStep}`; y.end=Math.min(x.end,x.start+1.8); y.y=.14; p.texts.push(y); });
+      }
+      // Music: the first audio file in Media. A track already placed for it (e.g. on import) is taken over
+      // so it is trimmed to the cut and "bỏ nhạc" can remove it; other audio items stay untouched.
+      const musicMedia=p.mediaIds.map(media).find(m=>m?.type==='audio'), music=P.music&&musicMedia;
+      if(musicMedia){ const own=p.audio.filter(a=>a.mediaId===musicMedia.id); p.audio=p.audio.filter(a=>a.mediaId!==musicMedia.id||(music&&own[0]===a)); }
+      if(music){ let a=p.audio.find(x=>x.mediaId===music.id); if(!a){ a={id:uid('a'),mediaId:music.id,in:0}; p.audio.push(a); }
+        Object.assign(a,{auto:true,start:0,out:Math.min(music.duration,(a.in||0)+T),volume:P.keepSound?.45:.8,fadeIn:.3,fadeOut:1.5}); }
+      const notes=[...plan.notes];
+      if(plan.overlays.some(o=>o.role==='doodle')) notes.push(contourOk?'Viền vẽ tay bám theo vật thể nổi bật ở khung mở đầu (ước lượng theo màu nền). Sửa bằng công cụ Vẽ tay nếu lệch.':'Chưa tách được vật thể ở khung mở đầu nên dùng khung vẽ tay mặc định. Vẽ lại bằng công cụ Vẽ tay (tab Sticker) nếu muốn bám đúng bó hoa.');
+      if(P.music&&!music) notes.push('Không có tệp nhạc trong Media nên giữ tiếng gốc.');
+      notes.push('Chữ, sticker, đoạn cắt đều là mục thường trên timeline: sửa, xóa hoặc kéo như bình thường.');
+      const version=(p.auto?.result?.version||0)+1;
+      p.auto={v:AUTO_VERSION,params:{...P},result:{version,notes,at:new Date().toISOString()}};
+    });
+    this.sel=null; this.autoMsg=''; this.renderAll();
+  }
+  async autoCommand(){
+    const inp=$('#vsAutoCmd',this.root), text=inp?.value.trim(); if(!text) return;
+    const {params,done,unknown}=parseCommand(text,this.autoParams());
+    if(!done.length){ this.autoMsg=unknown[0]||`Chưa hiểu "${text}". Thử: bỏ chữ, da tay sáng hơn, clip 10 giây.`; return this.renderLibrary(); }
+    await this.runAuto(params);
+    this.autoMsg=`Đã sửa: ${done.join(', ')}.${unknown.length?' '+unknown.join(' '):''}`; this.renderLibrary();
   }
   libMedia(){
     return `<div class="vs-lib-head"><h3 class="vs-h">Media</h3><button type="button" class="vs-btn primary sm" data-act="importFiles">+ Nhập</button></div>
@@ -977,6 +1121,7 @@ class VideoStudio {
 
   bindPanel(){ for(const id of ['#vsPanel','#vsLib','#vsExportBody']) this.bindPanelOn($(id,this.root)); }
   bindPanelOn(panel){
+    panel.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.id==='vsAutoCmd'){ e.preventDefault(); this.autoCommand(); } });
     panel.addEventListener('toggle',e=>{ const d=e.target; if(d.dataset?.sec){ (this.secOpen??={})[d.dataset.sec]=d.open; } },true);
     // Sliders: live preview on input, one undo step per drag on change.
     panel.addEventListener('input',e=>{
@@ -993,6 +1138,8 @@ class VideoStudio {
       if(t.id==='vsOrig'){ this.change(p=>p.originalAudio=t.checked,false); return; }
       if(t.id==='vsTarget'){ this.change(p=>p.targetDuration=t.value?+t.value:null); return; }
       if(t.id==='vsFileName') return;
+      if(t.id==='vsAutoCmd') return;
+      if(t.dataset.auto||t.dataset.autoRole){ this.setAutoParam(t); return; }
       this.begin(); this.applyPanelValue(t,false); this.commit(t.type!=='range'&&!t.matches('textarea,input[type=color]'));
       if(t.dataset.k==='denoise') this.renderInspector();
     });
@@ -1204,6 +1351,9 @@ class VideoStudio {
         if(to!==undefined){ this.player.pause(); this.player.seek(seg.start+to); this.renderInspector(); } return; }
       case 'keyClear': return this.editClip(c=>c.keys=[]);
       case 'auto': await this.showClip(this.colorTarget()); return this.autoColor();
+      case 'autoRun': return this.runAuto();
+      case 'autoCmd': return this.autoCommand();
+      case 'autoStop': this.autoAbort?.abort(); return;
       case 'keyPick': { const o=this.fxTarget(); if(!o) return; if(o.kind!=='pip') await this.showClip(o);
         this.picking=this.picking==='key'?false:'key'; this.canvas.classList.toggle('picking',!!this.picking); btn.setAttribute('aria-pressed',String(!!this.picking));
         if(this.picking) this.toast('Chấm vào vùng phông nền trên khung xem trước.'); return; }
@@ -1686,6 +1836,7 @@ const TEMPLATE=`<div class="vs" data-mode="quick">
   <div class="vs-main">
     <aside class="vs-left" aria-label="Thư viện">
       <nav class="vs-rail" role="tablist" aria-label="Thư viện">
+        <button type="button" role="tab" data-lib="auto"><i>⚡</i>Tự dựng</button>
         <button type="button" role="tab" data-lib="media"><i>▤</i>Media</button>
         <button type="button" role="tab" data-lib="audio"><i>♪</i>Âm thanh</button>
         <button type="button" role="tab" data-lib="text"><i>T</i>Chữ</button>

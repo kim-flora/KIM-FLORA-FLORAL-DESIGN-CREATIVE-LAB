@@ -165,3 +165,15 @@ Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebG
 - Dữ liệu: thêm trường tùy chọn `mask`, `key` (clip và lớp phủ), `blend` (lớp phủ). Dự án cũ không có các trường này → tắt, không cần chuyển đổi.
 - Đã kiểm chứng tự động: phông xanh của clip → nền đen, chủ thể giữ nguyên; lớp phủ phông xanh trên video hoa → còn 0 điểm ảnh xanh; mặt nạ tròn/tim; hòa trộn Nhân; xuất 1080×1920 không lỗi; hồi quy ui-layers, ui-behind, sel, stkui, tlrows đạt.
 - Chưa kiểm chứng: phông xanh quay thật (ánh sáng không đều, tóc, nhòe chuyển động).
+
+## Tự dựng video — mục 11 đặc tả (Mức 1, 08/12)
+
+- Tab trái **⚡ Tự dựng** (autoedit.js): chọn vai trò từng clip (Quá trình / Thành phẩm / Phải giữ / Bỏ qua), thời lượng 9/10/15/30/60 s hoặc tùy chỉnh, chủ đề, phong cách (Doodle Vlog Intro, Floral Reveal, Making Process, Tối giản, Nail Showcase), mức hiệu ứng, màu (Douyin Natural White / Soft Dark / Pastel / True Color), có chữ, giữ tiếng thật, có nhạc. Bấm **Tự dựng giúp tôi** → timeline thật, xem ngay, xuất bằng engine hiện có.
+- Phân tích local trên khung lấy mẫu (≤240 khung/clip, 96 px): độ nét (phương sai Laplacian), phơi sáng, bão hòa, cháy/đen, chuyển động giữa khung; độ ồn âm thanh 0,25 s (đọc từ tệp đã lưu, không fetch). Không gửi clip ra ngoài, không gọi API.
+- Kế hoạch có cấu trúc (JSON, có version): mở đầu = đoạn đẹp nhất của clip thành phẩm, quá trình theo đúng thứ tự nguồn (mỗi clip chia nhiều cửa sổ rải đều để giữ trình tự bước), tăng tốc 1,5–2× cho clip dài khi thời lượng ngắn, kết thúc = đoạn đẹp nhất nửa sau clip thành phẩm, zoom chậm. Đoạn mờ/thiếu sáng tránh tự động; clip quá yếu được ghi chú. Bù phần chồng của chuyển cảnh để video đúng thời lượng đã chọn.
+- Màu: preset theo lựa chọn × 85% + đề xuất cân sáng/màu (thuật toán Tự động của Chỉnh sửa ảnh, 60%) lấy từ khung nét nhất của từng clip.
+- Doodle Vlog Intro: đường viền vẽ tay bám vật thể nổi bật ở khung mở đầu (tách theo màu nền viền khung + Otsu + closing, truy biên, làm mượt) — vẽ theo path thật (công cụ Vẽ tay), không phải fade; sticker hoa/lấp lánh bật ra theo nhịp quanh viền; tiêu đề chữ viết tay. Không tách được → khung vẽ tay mặc định và ghi chú.
+- Sửa bằng lời (quy tắc, không LLM): thời lượng, bỏ/thêm chữ, nhạc, tiếng gốc, da tay sáng hơn, sáng/tối hơn, vẽ viền, ít/nhiều hiệu ứng, nhanh/chậm, tông màu. Câu không hiểu được (vd "giữ cảnh gấp giấy") báo lại, không đoán. Mỗi lần dựng/sửa là một bước Hoàn tác; chữ/sticker người dùng tự thêm được giữ.
+- Đã kiểm chứng (Chrome headless, GPU phần mềm): 3 clip + 1 nhạc → bản 15,00 s trong ~7 s; lệnh "bỏ chữ, da tay sáng hơn, clip 10 giây" → 10 s, 0 chữ, da +20; hoàn tác/làm lại đúng; xuất 720p 24 fps, 10,02 s, H.264 + Opus.
+- Giới hạn: không hiểu nội dung hình (đâu là thao tác, đâu là thành phẩm) — dựa vào vai trò người dùng đặt, mặc định clip cuối là thành phẩm; chưa beat-sync; viền doodle chỉ từ 1 khung, không bám theo khi vật thể di chuyển (đặt ở cảnh mở đầu tĩnh); Mức 2–3 (model thị giác, LLM) chưa làm.
+- Ghi chú hiệu năng: các preset có Độ trong/Độ nét tốn ~2–3 s/khung 1080p trên GPU phần mềm (máy không có GPU); trên máy có GPU là vài ms.

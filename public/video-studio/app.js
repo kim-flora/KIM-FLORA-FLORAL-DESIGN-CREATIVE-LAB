@@ -535,6 +535,7 @@ class VideoStudio {
         <button type="button" class="vs-tool" data-act="split" title="Tách tại playhead (S)">✂<span>Tách</span></button>
         <button type="button" class="vs-tool" data-act="dup" title="Nhân bản">⧉<span>Nhân bản</span></button>
         ${c.kind==='video'?'<button type="button" class="vs-tool" data-act="freeze" title="Đóng băng khung tại playhead">❄<span>Đóng băng</span></button>':''}
+        <button type="button" class="vs-tool" data-act="cropTool" title="Cắt khung hình (crop)">⛶<span>Cắt khung</span></button>
         <button type="button" class="vs-tool danger" data-act="delete" title="Xóa (Del)">✕<span>Xóa</span></button>
       </div>
       ${sec('frame','Khung hình',`<div class="vs-seg" role="group" aria-label="Cách đặt hình">
@@ -546,7 +547,8 @@ class VideoStudio {
           <button type="button" class="vs-btn sm" data-act="flipV" aria-pressed="${!!g.flipV}">Lật dọc</button>
           <button type="button" class="vs-btn sm" data-act="resetGeo">Đặt lại</button></div>`)}
       ${sec('motion','Chuyển động & keyframe',this.panelMotion(c).replace('<h4 class="vs-h4">Chuyển động & keyframe</h4>',''))}
-      ${sec('crop','Cắt khung (crop)'+(g.crop?' · đang cắt':''),`${['left','right','top','bottom'].map(k=>this.slider(k,{left:'Cắt trái',right:'Cắt phải',top:'Cắt trên',bottom:'Cắt dưới'}[k],Math.round(cropSides(g.crop)[k]*100),0,45,1,'%','data-cropslider')).join('')}
+      ${sec('crop','Cắt khung (crop)'+(g.crop?' · đang cắt':''),`<div class="vs-chips" role="group" aria-label="Tỷ lệ cắt">${[['free','Tự do'],['frame','Vừa khung '+(this.project.canvas?.ratio||'9:16')],['9:16','9:16'],['4:5','4:5'],['1:1','1:1'],['3:4','3:4'],['16:9','16:9']].map(([k,l])=>`<button type="button" data-crop-ratio="${k}">${l}</button>`).join('')}</div>
+        <p class="vs-hint">Chọn tỷ lệ để cắt giữa khung, rồi kéo các thanh để dời vùng cắt.</p>`+`${['left','right','top','bottom'].map(k=>this.slider(k,{left:'Cắt trái',right:'Cắt phải',top:'Cắt trên',bottom:'Cắt dưới'}[k],Math.round(cropSides(g.crop)[k]*100),0,45,1,'%','data-cropslider')).join('')}
         <button type="button" class="vs-btn sm" data-act="resetCrop">Bỏ cắt</button>`,!!g.crop)}`;
   }
   // The clip's "Màu" tab: filter, beauty, light, colour, HSL, curves, effects — one sub-tab at a time.
@@ -737,7 +739,8 @@ class VideoStudio {
     } else if(o){
       const m=this.media.get(o.mediaId), thumb=o.builtin?builtinCanvas(o.builtin).toDataURL():m?.thumb;
       editor=`<div class="vs-icon-cell big"><div class="vs-thumb" style="${thumb?`background-image:url('${thumb}')`:''}"></div><span>${esc(o.builtin?builtinStickers[o.builtin]:m?.name||'Ảnh')}</span></div>
-        <h4 class="vs-h4">Hình sticker</h4>
+        <button type="button" class="vs-btn primary" data-act="anotherSticker">+ Thêm sticker khác</button>
+        <h4 class="vs-h4">Đổi hình sticker đang chọn</h4>
         ${this.stickerPicker('data-swap-builtin',o.builtin,true)}
         <button type="button" class="vs-btn sm" data-act="replaceSticker">🖼 Dùng ảnh của bạn…</button>
         <p class="vs-note">Ảnh PNG nền trong suốt (logo, xe đạp, nhân vật…) chạy đẹp nhất.</p>
@@ -766,6 +769,7 @@ class VideoStudio {
       <h4 class="vs-h4">Lớp phủ & lớp điều chỉnh</h4>
       <div class="vs-btnrow"><button type="button" class="vs-btn" data-act="pickPip">⧉ + Lớp phủ video/ảnh</button><button type="button" class="vs-btn" data-act="addAdjust">☀ + Lớp điều chỉnh</button></div>
       
+      <h4 class="vs-h4">Thêm sticker</h4><p class="vs-hint">Bấm vào hình để <b>thêm một sticker mới</b> vào video tại đầu phát. Bấm nhiều hình để thêm nhiều sticker.</p>
       ${this.stickerPicker('data-builtin')}
       ${p.overlays.length?`<h4 class="vs-h4">Lớp trong video</h4><ul class="vs-list">${list}</ul>`:'<p class="vs-note">Chưa có lớp nào.</p>'}`;
   }
@@ -1151,6 +1155,13 @@ class VideoStudio {
       if(b.dataset.lib&&!b.closest('.vs-rail')){ this.lib=b.dataset.lib; return this.renderLibrary(); }
       if(b.dataset.addPip){ return this.addPip(b.dataset.addPip); }
       if(b.dataset.stickerGroup){ this.stickerGroup=b.dataset.stickerGroup; this.renderLibrary(); return this.renderInspector(); }
+      if(b.dataset.cropRatio){ const c=this.sel?.type==='clip'?this.find():null; if(!c) return;
+        if(b.dataset.cropRatio==='free') return this.editClip(x=>x.geo.crop=null);
+        const sg=segments(this.project).find(s=>s.clip===c), el=sg&&this.player.segElement(sg), w=el?.videoWidth||el?.naturalWidth, h=el?.videoHeight||el?.naturalHeight;
+        if(!w) return this.toast('Đưa đầu phát vào clip này rồi chọn lại tỷ lệ.','warn');
+        const [rw,rh]=(b.dataset.cropRatio==='frame'?(this.project.canvas?.ratio||'9:16'):b.dataset.cropRatio).split(':').map(Number), A=rw/rh, src=w/h;
+        const crop=src>A?{x:(1-A/src)/2,y:0,w:A/src,h:1}:{x:0,y:(1-src/A)/2,w:1,h:src/A};
+        return this.editClip(x=>x.geo.crop=crop.w>.995&&crop.h>.995?null:crop); }
       if(b.dataset.swapBuiltin){ const o=this.find(); if(o?.kind==='image') return this.change(()=>{ o.builtin=b.dataset.swapBuiltin; o.mediaId=null; }); return; }
       if(b.dataset.adjtab){ this.adjTab=b.dataset.adjtab; return b.closest('#vsPanel')?this.renderInspector():this.renderLibrary(); }
       if(b.dataset.maskKind!==undefined){ const o=this.fxTarget(); if(!o) return; const k=b.dataset.maskKind; this.change(()=>{ o.mask=k==='none'?null:{...newMask(k),...(maskOn(o.mask)?{x:o.mask.x,y:o.mask.y,angle:o.mask.angle,invert:o.mask.invert}:{}),kind:k}; }); return; }
@@ -1163,7 +1174,8 @@ class VideoStudio {
       if(b.dataset.geoFit){ return this.editClip(c=>c.geo.fit=b.dataset.geoFit); }
       if(b.dataset.template){ return this.addTextTemplate(b.dataset.template); }
       if(b.dataset.builtin){ const o=newSticker(this.layerStart(4),null,b.dataset.builtin); o.x=.5; o.y=.5; o.w=.2; const total=duration(this.project); if(total>o.start+.5) o.end=Math.min(total,o.end);
-        this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play(); return; }
+        this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.renderAll(); this.player.pause(); this.player.seek(o.start); this.player.play();
+        this.toast(`Đã thêm sticker ${builtinStickers[o.builtin]||''} lúc ${fmt(o.start)}. Bấm hình khác bên trái để thêm tiếp.`); return; }
       if(b.dataset.selectOverlay){ this.sel={type:'overlay',id:b.dataset.selectOverlay}; const o=this.find(); this.player.pause(); this.player.seek(o.start+.01); return this.renderAll(); }
       if(b.dataset.beat!==undefined){ const o=this.find(); if(o) this.change(()=>o.beats.splice(+b.dataset.beat,1)); return; }
       if(b.dataset.removeIcon!==undefined){ const o=this.find(); if(o) this.change(()=>o.icons.splice(+b.dataset.removeIcon,1)); return; }
@@ -1303,6 +1315,11 @@ class VideoStudio {
       case 'showTrans': this.lib='trans'; return this.renderLibrary();
       case 'showFilters': this.lib='filter'; return this.renderLibrary();
       case 'tlFreeze': { if(!c){ const s=segments(p).find(s=>this.player.t>=s.start&&this.player.t<s.end); if(!s||s.clip.kind!=='video') return this.toast('Đặt playhead trên một clip video.','warn'); this.sel={type:'clip',id:s.clip.id}; } return this.action('freeze'); }
+      case 'cropTool': { let cl=this.sel?.type==='clip'?this.find():null;
+        if(!cl){ const sg=segments(p).find(s=>this.player.t>=s.start&&this.player.t<s.end)||segments(p).at(-1); if(!sg) return this.toast('Chưa có clip để cắt khung.','warn'); cl=sg.clip; }
+        this.sel={type:'clip',id:cl.id}; this.ctab='clip'; (this.secOpen??={}).crop=true; this.renderAll();
+        requestAnimationFrame(()=>{ const el=$('#vsPanel [data-sec="crop"]',this.root); el?.scrollIntoView({block:'start',behavior:'smooth'}); el?.querySelector('button,input')?.focus({preventScroll:true}); }); return; }
+      case 'anotherSticker': this.sel=null; this.lib='sticker'; this.renderAll(); requestAnimationFrame(()=>$('#vsLib .vs-sticker-grid button',this.root)?.focus()); return this.toast('Bấm vào hình bên trái để thêm sticker mới.');
       case 'tlDup': if(this.sel?.type==='text') return this.action('dupText'); return c?this.action('dup'):this.toast('Chọn một clip hoặc chữ để nhân bản.','warn');
       case 'addDoodle': { const o=newDoodle(this.layerStart(4)); const total=duration(p); if(total>o.start+1) o.end=Math.min(total,o.start+4); this.change(q=>q.overlays.push(o)); this.sel={type:'overlay',id:o.id}; this.drawing=true; this.canvas.classList.add('drawing'); this.player.pause(); this.renderAll(); return this.toast('Bút đã bật: tô theo viền cây, nhà, bình hoa trên khung xem trước. Bấm “Xong” khi vẽ xong.'); }
       case 'toggleDraw': this.drawing=!this.drawing; this.canvas.classList.toggle('drawing',this.drawing); if(this.drawing) this.player.pause(); return this.renderInspector();
@@ -1881,6 +1898,7 @@ const TEMPLATE=`<div class="vs" data-mode="quick">
       <button type="button" class="vs-tool" id="vsDeleteBtn" title="Xóa mục đang chọn (Del)">✕<span>Xóa</span></button>
       <button type="button" class="vs-tool" data-act="tlDup" title="Nhân bản mục đang chọn">⧉<span>Nhân bản</span></button>
       <button type="button" class="vs-tool" data-act="tlFreeze" title="Đóng băng khung tại playhead">❄<span>Đóng băng</span></button>
+      <button type="button" class="vs-tool" data-act="cropTool" title="Cắt khung hình (crop) clip tại đầu phát">⛶<span>Cắt khung</span></button>
       <button type="button" class="vs-tool snap" id="vsSnapBtn" aria-pressed="true" title="Hút dính vào điểm nối và đầu phát">🧲<span>Hút dính</span></button>
       <label class="vs-mini" title="Ctrl + cuộn chuột để thu phóng">Thu phóng<input type="range" id="vsZoom" min="8" max="400" value="60"></label>
       <button type="button" class="vs-btn sm" id="vsFit">Vừa khung</button>

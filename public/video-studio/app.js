@@ -1507,12 +1507,12 @@ class VideoStudio {
     if(this.exportJob) return;
     this.player.pause(); await this.flush();
     const ctrl=new AbortController(), name=(slug($('#vsFileName',this.root)?.value||this.project.name)||'kim-flora-video')+'.mp4';
-    this.exportJob={ctrl,frac:0,label:'Đang chuẩn bị…'}; this.renderInspector();
+    this.exportJob={ctrl,frac:0,label:'Đang chuẩn bị…'}; this.renderExport();   // progress lives in the export dialog
     let last=0;
     try{
       const project=structuredClone(this.project);
       for(const c of project.clips) if(c.kind==='video'&&this.subjects.set(c.mediaId)===undefined) await this.subjects.loading.get(c.mediaId);
-      const {blob,info}=await exportVideo({project,getMedia:id=>this.media.get(id),presets:this.presets,signal:ctrl.signal,masks:(id,st)=>this.subjects.mask(id,st),faces:project.clips.some(c=>effectiveSettings(c.color,this.presets).eyeBig>0)&&await this.compositor.faces.ready()?this.compositor.faces:null,
+      const {blob,info}=await exportVideo({project,getMedia:id=>this.media.get(id),presets:this.presets,signal:ctrl.signal,masks:(id,st)=>this.subjects.mask(id,st),faces:project.clips.some(c=>effectiveSettings(c.color,this.presets).eyeBig>0)&&await this.facesForExport()?this.compositor.faces:null,
         onProgress:(f,label)=>{ this.exportJob.frac=f; this.exportJob.label=label; const now=performance.now(); if(now-last>200){ last=now; const bar=$('.vs-progress',this.root); if(bar){ bar.querySelector('span').style.width=Math.round(f*100)+'%'; bar.querySelector('p').textContent=`${label} · ${Math.round(f*100)}%`; } } }});
       if(!blob.size) throw Error('Tệp xuất rỗng.');
       // Verify the file decodes before offering it.
@@ -1524,6 +1524,13 @@ class VideoStudio {
       if(e.name==='AbortError') this.toast('Đã hủy xuất video.','warn');
       else this.toast('Xuất video lỗi: '+(e.message||e)+(String(e.message).includes('memory')?' – thử giảm độ phân giải hoặc chia video ngắn hơn.':''),'error');
     }finally{ this.exportJob=null; this.renderExport(); }
+  }
+  // "Mắt to" needs the face model; never let a slow/failed model download block the export.
+  async facesForExport(){
+    const bar=$('.vs-progress p',this.root); if(bar) bar.textContent='Đang tải mô hình khuôn mặt (Mắt to)…';
+    const ok=await Promise.race([this.compositor.faces.ready().catch(()=>false),new Promise(r=>setTimeout(()=>r(false),20000))]);
+    if(!ok) this.toast('Không tải được mô hình khuôn mặt: video xuất không có hiệu ứng Mắt to.','warn');
+    return ok;
   }
   async saveFrame(){
     try{

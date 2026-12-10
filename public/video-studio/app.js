@@ -1520,6 +1520,7 @@ class VideoStudio {
       if(this.result?.url) URL.revokeObjectURL(this.result.url);
       this.result={url:URL.createObjectURL(blob),info,size:blob.size,name};
       this.toast('Xuất video xong. Hãy xem lại từ đầu đến cuối trước khi đăng.');
+      if(info.hdr) this.toast('Có clip quay HDR (thường là iPhone bật HDR/Dolby Vision). Bản xuất là SDR nên màu có thể nhạt hơn khi xem trên máy quay. Muốn màu ổn định: tắt "Video HDR" trong Cài đặt › Camera trước khi quay.','warn');
     }catch(e){
       if(e.name==='AbortError') this.toast('Đã hủy xuất video.','warn');
       else this.toast('Xuất video lỗi: '+(e.message||e)+(String(e.message).includes('memory')?' – thử giảm độ phân giải hoặc chia video ngắn hơn.':''),'error');

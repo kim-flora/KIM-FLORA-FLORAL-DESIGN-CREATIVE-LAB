@@ -177,3 +177,9 @@ Môi trường: Google Chrome for Testing 158 trên Linux, chạy headless. WebG
 - Đã kiểm chứng (Chrome headless, GPU phần mềm): 3 clip + 1 nhạc → bản 15,00 s trong ~7 s; lệnh "bỏ chữ, da tay sáng hơn, clip 10 giây" → 10 s, 0 chữ, da +20; hoàn tác/làm lại đúng; xuất 720p 24 fps, 10,02 s, H.264 + Opus.
 - Giới hạn: không hiểu nội dung hình (đâu là thao tác, đâu là thành phẩm) — dựa vào vai trò người dùng đặt, mặc định clip cuối là thành phẩm; chưa beat-sync; viền doodle chỉ từ 1 khung, không bám theo khi vật thể di chuyển (đặt ở cảnh mở đầu tĩnh); Mức 2–3 (model thị giác, LLM) chưa làm.
 - Ghi chú hiệu năng: các preset có Độ trong/Độ nét tốn ~2–3 s/khung 1080p trên GPU phần mềm (máy không có GPU); trên máy có GPU là vài ms.
+
+## Màu và độ nét video xuất (10/12)
+
+- Trước: khung đưa vào bộ mã hóa là canvas RGB nên Chrome gắn nhãn tệp là full-range + sRGB (yuvj420p). Nhiều thư viện ảnh / ứng dụng trên điện thoại đọc sai nhãn này → màu nhạt hoặc gắt, lệch màu. Nay chuyển sang I420 BT.709 giới hạn (chuẩn của video quay bằng điện thoại) ngay trong trình duyệt; tệp mang nhãn bt709/tv. Kiểm bảng màu: sai lệch tối đa 3/255 so với ảnh gốc.
+- Bitrate mức Cao: 12 → 16 Mbps cho 1080×1920 30 fps (Vừa 60%, Nhẹ 35%).
+- Clip quay HDR (iPhone HDR/Dolby Vision): xuất ra SDR, có thông báo nên tắt Video HDR khi quay. Chưa kiểm được trên tệp HDR thật (môi trường thử không giải mã HEVC 10-bit).

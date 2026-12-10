@@ -7,11 +7,33 @@ import { decodeMedia, denoised, forgetAudio } from './audio-fx.js';
 import { fontFaces } from './text-fx.js';
 import { Compositor, segments, activeSegments, duration, outputSize, sourceTime, audioGainAt } from './engine.js';
 
-const bitrates = { high:1, medium:.65, light:.4 };
+const bitrates = { high:1, medium:.6, light:.35 };
 export function exportPlan(project){
   const [W,H]=outputSize(project.canvas.ratio, project.export.short), fps=project.export.fps;
-  const base=12e6*(W*H)/(1080*1920)*(fps>30?1.5:1);
+  const base=16e6*(W*H)/(1080*1920)*(fps>30?1.5:1);   // 16 Mbps at 1080×1920/30 fps ≈ phone camera bitrate
   return { W, H, fps, bitrate:Math.round(base*(bitrates[project.export.quality]||1)), duration:duration(project) };
+}
+// Frames go to the encoder as BT.709 limited-range I420, the format phone cameras record and every
+// player expects. Handing the encoder the RGB canvas makes Chrome tag the file full-range + sRGB,
+// which many phone galleries and apps misread (washed or over-contrasty, shifted colours).
+let yuvBuf=null, yuvOk=true;
+function toVideoFrame(ctx,canvas,W,H,timestamp,duration){
+  if(yuvOk&&W%2===0&&H%2===0){
+    try{
+      const d=ctx.getImageData(0,0,W,H).data, n=W*H, q=n>>2;
+      if(!yuvBuf||yuvBuf.length!==n+2*q) yuvBuf=new Uint8Array(n+2*q);
+      const Yp=yuvBuf, U0=n, V0=n+q, W2=W>>1;
+      for(let i=0,j=0;j<n;i+=4,j++) Yp[j]=(16896+187*d[i]+629*d[i+1]+63*d[i+2])>>10;
+      for(let y=0;y<H;y+=2) for(let x=0;x<W;x+=2){
+        const a=(y*W+x)*4, b=a+W*4;
+        const r=d[a]+d[a+4]+d[b]+d[b+4], g=d[a+1]+d[a+5]+d[b+1]+d[b+5], bl=d[a+2]+d[a+6]+d[b+2]+d[b+6], k=(y>>1)*W2+(x>>1);
+        Yp[U0+k]=(526336-103*r-347*g+450*bl)>>12; Yp[V0+k]=(526336+450*r-409*g-41*bl)>>12;
+      }
+      return new VideoFrame(yuvBuf,{format:'I420',codedWidth:W,codedHeight:H,timestamp,duration,
+        colorSpace:{primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}});
+    }catch(e){ yuvOk=false; console.warn('I420 path unavailable, using canvas frames',e); }
+  }
+  return new VideoFrame(canvas,{timestamp,duration});
 }
 async function pickVideoCodec(W,H,fps,bitrate){
   const mbs=Math.ceil(W/16)*Math.ceil(H/16), list=[];
@@ -137,7 +159,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
   const comp=new Compositor(); comp.presets=presets; comp.masks=masks; comp.faces=faces;
   const assets=new Assets(getMedia); await assets.preload(overlayMedia(project.overlays)); comp.assets=assets;
   const canvas=document.createElement('canvas'); canvas.width=W; canvas.height=H;
-  const ctx=canvas.getContext('2d',{alpha:false});
+  const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true}); let hdrSeen=false;
   const frameDur=1e6/fps, totalFrames=Math.max(1,Math.round(total*fps)), gop=fps*2;
   const readers=new Map(), usedModes=new Set();
   const openReader=async(seg,st)=>{
@@ -157,6 +179,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
         const st=sourceTime(seg,t);
         let r=readers.get(seg.clip.id); if(!r){ r=await openReader(seg,st); readers.set(seg.clip.id,r); }
         const f=await r.frameAt(st); usedModes.add(r.mode);
+        if(/hlg|pq|smpte2084|arib/i.test(f.img?.colorSpace?.transfer||'')) hdrSeen=true;
         layers.push({seg,src:f.img,sw:f.w,sh:f.h,rot:f.rot});
       }
       const pips=new Map();
@@ -168,7 +191,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
         const f=await r.frameAt(st); usedModes.add(r.mode); r.last={src:f.img,sw:f.w,sh:f.h,rot:f.rot}; pips.set(o.id,r.last);
       }
       comp.compose(ctx,W,H,project,layers,t,{},pips);
-      const vf=new VideoFrame(canvas,{timestamp:Math.round(k*frameDur),duration:Math.round(frameDur)});
+      const vf=toVideoFrame(ctx,canvas,W,H,Math.round(k*frameDur),Math.round(frameDur));
       venc.encode(vf,{keyFrame:k%gop===0}); vf.close();
       if(venc.encodeQueueSize>8) await new Promise(r=>{ const tick=()=>venc.encodeQueueSize<=4||encErr?r():setTimeout(tick,4); tick(); });
       onProgress(.05+.85*(k+1)/totalFrames, `Đang dựng khung ${k+1}/${totalFrames}`);
@@ -192,7 +215,7 @@ export async function exportVideo({project, getMedia, presets, onProgress=()=>{}
     }
     const blob=muxer.finalize();
     onProgress(1,'Xong');
-    return {blob, info:{width:W,height:H,fps,frames:totalFrames,duration:totalFrames/fps,videoCodec:vcfg.codec,audioCodec:acodec?.name||null,bitrate:plan.bitrate,modes:[...usedModes]}};
+    return {blob, info:{width:W,height:H,fps,frames:totalFrames,duration:totalFrames/fps,videoCodec:vcfg.codec,audioCodec:acodec?.name||null,bitrate:plan.bitrate,modes:[...usedModes],hdr:hdrSeen}};
   } finally {
     for(const r of readers.values()) try{ r.close(); }catch{}
     try{ if(venc.state!=='closed') venc.close(); }catch{}

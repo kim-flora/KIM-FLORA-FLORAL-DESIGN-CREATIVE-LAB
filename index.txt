@@ -152,9 +152,9 @@
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <span id="activeProjectBadge" class="hidden lg:inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-white border border-[#E4DFD5] text-[#1A2621]">
+        <span id="activeProjectBadge" class="hidden items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-white border border-[#E4DFD5] text-[#1A2621]">
           <span class="w-2 h-2 rounded-full bg-[#5A7364]"></span>
-          <span id="activeProjectName" class="font-medium max-w-[180px] truncate">Dự án: BST Thu Đất</span>
+          <span id="activeProjectName" class="font-medium max-w-[180px] truncate"></span>
         </span>
         <!--sync-controls-->
         <button id="btnQuickSaveProject" class="px-3 py-1.5 rounded-lg bg-[#A65A42] hover:bg-[#8E4A35] text-white text-xs font-medium flex items-center gap-1.5 transition">
@@ -1354,7 +1354,7 @@
 
     const DEFAULT_STATE = {
       activeTab: 'color',
-      projectName: 'BST Thu Đất – Tiệc Cưới Thảo Điền',
+      projectName: '',
       projectClient: 'Lễ Cưới Minh & Linh',
       projectBrief: 'Tông màu đất ấm áp (Terracotta, Kem bơ, Hồng phấn) cân bằng bởi sắc xanh xám Eucalyptus. Bố cục bất đối xứng tự nhiên.',
       palette: [

@@ -157,7 +157,16 @@
     }
 
     function renderProjectsArchive() {
-      projectElement('activeProjectName').textContent = 'Dự án: ' + state.projectName;
+      if (state.projectName === 'BST Thu Đất – Tiệc Cưới Thảo Điền' && !(state.savedProjects || []).some(p => p.name === state.projectName)) {
+        state.projectName = '';
+      }
+      const hasProj = Boolean(state.projectName && state.projectName.trim());
+      const badge = projectElement('activeProjectBadge');
+      if (badge) {
+        badge.classList.toggle('hidden', !hasProj);
+        badge.classList.toggle('lg:inline-flex', hasProj);
+      }
+      projectElement('activeProjectName').textContent = hasProj ? 'Dự án: ' + state.projectName : '';
       const values = [state.projectName, state.projectClient, state.projectBrief];
       if (!projectFormValues || values.some((value, index) => value !== projectFormValues[index])) {
         ['projNameInput', 'projClientInput', 'projBriefInput'].forEach((id, index) => {

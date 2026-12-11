@@ -80,6 +80,27 @@
     .mb-item.selected .mb-resize-handle {
       display: block;
     }
+    .mb-drag-bar {
+      position: absolute;
+      top: -20px;
+      left: 0;
+      height: 18px;
+      padding: 0 8px;
+      border-radius: 6px 6px 0 0;
+      background: #1A2621;
+      color: #fff;
+      font-size: 10px;
+      line-height: 18px;
+      cursor: grab;
+      opacity: 0;
+      transition: opacity .15s;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .mb-item:hover .mb-drag-bar,
+    .mb-item.selected .mb-drag-bar {
+      opacity: 1;
+    }
     canvas.interactive-canvas {
       touch-action: none;
     }
@@ -845,6 +866,11 @@
           <button id="btnMbImportPalette" class="px-2.5 py-1.5 rounded-lg bg-[#A65A42] text-white hover:bg-[#8E4A35] text-xs font-medium flex items-center gap-1">
             <i data-lucide="palette" class="w-3.5 h-3.5"></i> Thêm bảng màu
           </button>
+          <select id="mbTemplateSelect" class="px-2 py-1.5 rounded-lg bg-[#F7F4EF] border border-[#E4DFD5] text-xs font-medium text-[#1A2621]">
+            <option value="">+ Mẫu có sẵn...</option>
+            <option value="bouquet">Mẫu Bó hoa / Quà tặng</option>
+            <option value="event">Mẫu Tiệc cưới / Sự kiện</option>
+          </select>
           <button id="btnMbExportPng" class="px-2.5 py-1.5 rounded-lg bg-[#1A2621] text-white hover:bg-[#2E3F37] text-xs font-medium flex items-center gap-1">
             <i data-lucide="download" class="w-3.5 h-3.5"></i> Xuất PNG
           </button>
@@ -864,12 +890,31 @@
           <button id="btnMbBringFront" class="px-2 py-1 rounded bg-[#F7F4EF] border border-[#E4DFD5]">Lên trên</button>
           <button id="btnMbSendBack" class="px-2 py-1 rounded bg-[#F7F4EF] border border-[#E4DFD5]">Xuống dưới</button>
           <button id="btnMbRotate" class="px-2 py-1 rounded bg-[#F7F4EF] border border-[#E4DFD5]">Xoay +15°</button>
+          <button id="btnMbDuplicate" class="px-2 py-1 rounded bg-[#F7F4EF] border border-[#E4DFD5]">Nhân bản</button>
+          <select id="mbNoteBgSelect" class="hidden px-1.5 py-1 rounded bg-[#F7F4EF] border border-[#E4DFD5]" title="Màu nền ghi chú" aria-label="Màu nền ghi chú">
+            <option value="#FEF3C7">Nền vàng</option>
+            <option value="#FFFBEB">Nền kem</option>
+            <option value="#EEF3EF">Nền xanh lá nhạt</option>
+            <option value="#FDF2F2">Nền hồng nhạt</option>
+            <option value="#FFFFFF">Nền trắng</option>
+          </select>
           <button id="btnMbDeleteItem" class="px-2 py-1 rounded bg-red-50 text-red-700 border border-red-200">Xóa</button>
         </div>
       </div>
 
       <!-- Freeform Viewport -->
       <div id="mbViewport" class="relative w-full h-[580px] rounded-2xl border border-[#E4DFD5] bg-[#FAF8F4] moodboard-grid overflow-hidden cursor-grab">
+        <div id="mbEmptyGuide" class="absolute inset-0 z-10 flex items-center justify-center p-4 pointer-events-none">
+          <div class="pointer-events-auto max-w-md w-full rounded-2xl bg-white/95 backdrop-blur border border-[#E4DFD5] shadow-sm p-5 text-center space-y-3">
+            <h3 class="font-editorial text-lg font-semibold text-[#1A2621]">Bắt đầu Moodboard thiết kế hoa</h3>
+            <p class="text-xs text-[#5F6B64] leading-relaxed">1. Kéo-thả nhiều ảnh từ máy, bấm <strong>Thêm ảnh</strong> hoặc dán ảnh bằng <strong>Ctrl+V</strong>.<br/>2. Thêm bảng màu, tiêu đề và ghi chú hoa–lá.<br/>3. Bấm <strong>Xuất PNG</strong> để gửi khách hàng hoặc học viên.</p>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button type="button" id="btnMbStartBouquet" class="px-3 py-1.5 rounded-lg bg-[#A65A42] hover:bg-[#8E4A35] text-white text-xs font-medium">Dùng mẫu Bó hoa</button>
+              <button type="button" id="btnMbStartEvent" class="px-3 py-1.5 rounded-lg bg-[#1A2621] hover:bg-[#2E3F37] text-white text-xs font-medium">Dùng mẫu Tiệc cưới</button>
+              <button type="button" id="btnMbStartUpload" class="px-3 py-1.5 rounded-lg bg-[#F7F4EF] hover:bg-[#EAE5DC] border border-[#E4DFD5] text-xs font-medium">Tải ảnh lên</button>
+            </div>
+          </div>
+        </div>
         <div id="mbStage" class="absolute top-0 left-0 origin-top-left w-[3000px] h-[2000px]"></div>
       </div>
     </section>
@@ -2739,13 +2784,25 @@
       document.getElementById('mbZoomLabel').textContent = Math.round(mbZoom * 100) + '%';
     }
 
-    function renderMoodboard() {
-      mbStage.innerHTML = '';
-      const selected=state.moodboardItems.some(item=>item.id===selectedMbId);
+    function syncMbSelectionTools() {
+      const selectedItem=state.moodboardItems.find(item=>item.id===selectedMbId);
+      const selected=!!selectedItem;
       const tools=document.getElementById('mbSelectionTools');
       tools.classList.toggle('opacity-40',!selected);
       tools.classList.toggle('pointer-events-none',!selected);
-      for(const button of tools.querySelectorAll('button'))button.disabled=!selected;
+      for(const button of tools.querySelectorAll('button,select'))button.disabled=!selected;
+      const bgSelect=document.getElementById('mbNoteBgSelect');
+      if(bgSelect){
+        bgSelect.classList.toggle('hidden',!selectedItem||selectedItem.type!=='note');
+        if(selectedItem&&selectedItem.type==='note')bgSelect.value=selectedItem.bg||'#FEF3C7';
+      }
+    }
+
+    function renderMoodboard() {
+      mbStage.innerHTML = '';
+      const emptyGuide=document.getElementById('mbEmptyGuide');
+      if(emptyGuide)emptyGuide.classList.toggle('hidden',state.moodboardItems.length>0);
+      syncMbSelectionTools();
       state.moodboardItems.forEach(item => {
         const el = document.createElement('div');
         el.className = `mb-item ${item.id === selectedMbId ? 'selected' : ''}`;
@@ -2760,10 +2817,11 @@
         if (item.type === 'image') {
           el.innerHTML = `<img src="${operationsText(item.src)}" class="w-full h-full object-contain rounded-lg shadow-md pointer-events-none" /><div class="mb-resize-handle"></div>`;
         } else if (item.type === 'note') {
-          el.innerHTML = `<textarea class="w-full h-full p-3 rounded-lg bg-[#FEF3C7] border border-amber-300 shadow-md text-xs text-[#1A2621] resize-none focus:outline-none">${operationsText(item.text)}</textarea><div class="mb-resize-handle"></div>`;
+          const noteBg=item.bg||'#FEF3C7';
+          el.innerHTML = `<div class="mb-drag-bar">⋮⋮ Kéo vị trí</div><textarea class="w-full h-full p-3 rounded-lg border border-black/15 shadow-md text-xs text-[#1A2621] resize-none focus:outline-none" style="background:${operationsText(noteBg)}">${operationsText(item.text)}</textarea><div class="mb-resize-handle"></div>`;
           el.querySelector('textarea').oninput = (e) => { item.text = e.target.value; persist(); };
         } else if (item.type === 'text') {
-          el.innerHTML = `<div contenteditable="true" class="w-full h-full font-editorial font-semibold outline-none" style="font-size:${item.fontSize || 20}px;color:${item.color || '#1A2621'}">${operationsText(item.text ?? 'Tiêu đề')}</div><div class="mb-resize-handle"></div>`;
+          el.innerHTML = `<div class="mb-drag-bar">⋮⋮ Kéo vị trí</div><div contenteditable="true" class="w-full h-full font-editorial font-semibold outline-none" style="font-size:${item.fontSize || 20}px;color:${item.color || '#1A2621'}">${operationsText(item.text ?? 'Tiêu đề')}</div><div class="mb-resize-handle"></div>`;
           el.querySelector('[contenteditable]').oninput = (e) => { item.text = e.target.innerText; persist(); };
         } else if (item.type === 'palette') {
           const swatches = (item.colors || []).map(c => `<div class="flex-1 h-full" style="background:${c}"></div>`).join('');
@@ -2777,9 +2835,7 @@
           selectedMbId = item.id;
           document.querySelectorAll('.mb-item').forEach(x => x.classList.remove('selected'));
           el.classList.add('selected');
-          const tools=document.getElementById('mbSelectionTools');
-          tools.classList.remove('opacity-40', 'pointer-events-none');
-          for(const button of tools.querySelectorAll('button'))button.disabled=false;
+          syncMbSelectionTools();
 
           if (e.target.classList.contains('mb-resize-handle')) {
             const startX = e.clientX, startY = e.clientY, origW = item.w, origH = item.h;
@@ -2792,7 +2848,7 @@
             const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); persist(); };
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
-          } else if (!e.target.closest('textarea,[contenteditable]') || e.altKey) {
+          } else if (e.target.closest('.mb-drag-bar') || !e.target.closest('textarea,[contenteditable]') || e.altKey) {
             const startX = e.clientX, startY = e.clientY, origX = item.x, origY = item.y;
             const onMove = (ev) => {
               item.x = origX + (ev.clientX - startX) / mbZoom;
@@ -2816,9 +2872,7 @@
       if (e.target !== mbViewport && e.target !== mbStage) return;
       selectedMbId = null;
       document.querySelectorAll('.mb-item').forEach(x => x.classList.remove('selected'));
-      const tools=document.getElementById('mbSelectionTools');
-      tools.classList.add('opacity-40','pointer-events-none');
-      for(const button of tools.querySelectorAll('button'))button.disabled=true;
+      syncMbSelectionTools();
       const startX = e.clientX, startY = e.clientY, origPX = mbPanX, origPY = mbPanY;
       const onMove = (ev) => { mbPanX = origPX + (ev.clientX - startX); mbPanY = origPY + (ev.clientY - startY); updateMbTransform(); };
       const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); };
@@ -2830,24 +2884,96 @@
     document.getElementById('btnMbZoomOut').onclick = () => { mbZoom = clamp(mbZoom - 0.15, 0.3, 2.5); updateMbTransform(); };
     document.getElementById('btnMbResetView').onclick = () => { mbZoom = 1; mbPanX = 0; mbPanY = 0; updateMbTransform(); };
 
+    function mbNextPosition(baseX=80,baseY=80){
+      const step=(state.moodboardItems.length%6)*26;
+      return {x:Math.max(24,Math.round((baseX-mbPanX)/mbZoom)+step),y:Math.max(24,Math.round((baseY-mbPanY)/mbZoom)+step)};
+    }
+    function mbAddImageFiles(files,dropX,dropY){
+      const list=[...files].filter(f=>f&&f.type.startsWith('image/'));
+      if(!list.length)return;
+      list.forEach((f,idx)=>{
+        const r=new FileReader();
+        r.onload=ev=>{
+          const pos=dropX!=null?{x:Math.round((dropX-mbPanX)/mbZoom)+idx*24,y:Math.round((dropY-mbPanY)/mbZoom)+idx*24}:mbNextPosition(120,100);
+          state.moodboardItems.push({id:'mb-'+crypto.randomUUID(),type:'image',x:pos.x,y:pos.y,w:260,h:210,rotate:0,z:state.moodboardItems.length+1,src:ev.target.result});
+          persist();renderMoodboard();
+        };
+        r.readAsDataURL(f);
+      });
+    }
+    function applyMoodboardTemplate(kind){
+      if(!kind)return;
+      const base=mbNextPosition(48,40);
+      const colors=state.palette.map(p=>p.hex);
+      const z0=state.moodboardItems.length+1;
+      if(kind==='bouquet'){
+        state.moodboardItems.push(
+          {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:360,h:44,rotate:0,z:z0,text:'CONCEPT BÓ HOA · '+(state.projectName||'KIM FLORA'),fontSize:22,color:'#1A2621'},
+          {id:'mb-'+crypto.randomUUID(),type:'palette',x:base.x,y:base.y+56,w:360,h:92,rotate:0,z:z0+1,colors},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x,y:base.y+164,w:240,h:150,rotate:0,z:z0+2,bg:'#FFFBEB',text:'HOA CHÍNH & HOA PHỤ:\n- Hoa chủ đạo:\n- Hoa phụ:\n- Lá đệm:'},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+258,y:base.y+164,w:240,h:150,rotate:0,z:z0+3,bg:'#EEF3EF',text:'GIẤY GÓI, RUY BĂNG & GIÁ:\n- Giấy gói / Tông màu:\n- Ruy băng:\n- Dịp tặng / Ngân sách:'}
+        );
+      }else if(kind==='event'){
+        state.moodboardItems.push(
+          {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:420,h:44,rotate:0,z:z0,text:'CONCEPT TIỆC CƯỚI / SỰ KIỆN',fontSize:22,color:'#1A2621'},
+          {id:'mb-'+crypto.randomUUID(),type:'palette',x:base.x,y:base.y+56,w:420,h:92,rotate:0,z:z0+1,colors},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x,y:base.y+164,w:220,h:150,rotate:0,z:z0+2,bg:'#FFFBEB',text:'KHÔNG GIAN & ÁNH SÁNG:\n- Địa điểm:\n- Ánh sáng / Phông nền:'},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+236,y:base.y+164,w:220,h:150,rotate:0,z:z0+3,bg:'#FDF2F2',text:'HOA CHỦ ĐẠO & LÁ:\n- Hoa tâm điểm:\n- Hoa bay / Lá rủ:'},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+472,y:base.y+164,w:220,h:150,rotate:0,z:z0+4,bg:'#FFFFFF',text:'BÌNH, ĐẾ & PHỤ KIỆN:\n- Bình / Chân đế:\n- Nến / Khăn bàn:'}
+        );
+      }
+      persist();renderMoodboard();
+      showToast('Đã tạo khung mẫu Concept! Kéo-thả hoặc dán thêm ảnh vào bảng.','success');
+    }
+
     document.getElementById('btnMbAddNote').onclick = () => {
-      state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'note', x: 120, y: 120, w: 220, h: 140, rotate: 0, z: state.moodboardItems.length + 1, text: 'Ghi chú ý tưởng mới...' });
+      const pos=mbNextPosition(120,120);
+      state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'note', x: pos.x, y: pos.y, w: 220, h: 140, rotate: 0, z: state.moodboardItems.length + 1, bg: '#FFFBEB', text: 'Ghi chú ý tưởng mới...' });
       persist(); renderMoodboard();
     };
     document.getElementById('btnMbAddText').onclick = () => {
-      state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'text', x: 140, y: 80, w: 280, h: 50, rotate: 0, z: state.moodboardItems.length + 1, text: 'TIÊU ĐỀ BỘ SƯU TẬP', fontSize: 22, color: '#1A2621' });
+      const pos=mbNextPosition(120,80);
+      state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'text', x: pos.x, y: pos.y, w: 300, h: 48, rotate: 0, z: state.moodboardItems.length + 1, text: 'TIÊU ĐỀ BỘ SƯU TẬP', fontSize: 22, color: '#1A2621' });
       persist(); renderMoodboard();
     };
     document.getElementById('btnMbAddImage').onclick = () => document.getElementById('mbImageInput').click();
     document.getElementById('mbImageInput').onchange = (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      const r = new FileReader();
-      r.onload = ev => {
-        state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'image', x: 180, y: 140, w: 260, h: 200, rotate: 0, z: state.moodboardItems.length + 1, src: ev.target.result });
-        persist(); renderMoodboard();
-      };
-      r.readAsDataURL(f);
+      mbAddImageFiles(e.target.files);
+      e.target.value='';
     };
+    document.getElementById('mbTemplateSelect').onchange = (e) => {
+      applyMoodboardTemplate(e.target.value);
+      e.target.value='';
+    };
+    document.getElementById('btnMbStartBouquet').onclick = () => applyMoodboardTemplate('bouquet');
+    document.getElementById('btnMbStartEvent').onclick = () => applyMoodboardTemplate('event');
+    document.getElementById('btnMbStartUpload').onclick = () => document.getElementById('mbImageInput').click();
+    document.getElementById('mbNoteBgSelect').onchange = (e) => {
+      const it=state.moodboardItems.find(x=>x.id===selectedMbId&&x.type==='note');
+      if(it){it.bg=e.target.value;persist();renderMoodboard();}
+    };
+    document.getElementById('btnMbDuplicate').onclick = () => {
+      const it=state.moodboardItems.find(x=>x.id===selectedMbId);
+      if(!it)return;
+      const copy=structuredClone(it);
+      copy.id='mb-'+crypto.randomUUID();copy.x+=24;copy.y+=24;
+      copy.z=Math.max(...state.moodboardItems.map(x=>x.z||1))+1;
+      state.moodboardItems.push(copy);selectedMbId=copy.id;
+      persist();renderMoodboard();
+    };
+    mbViewport.addEventListener('dragover',e=>{e.preventDefault();});
+    mbViewport.addEventListener('drop',e=>{
+      e.preventDefault();
+      const rect=mbViewport.getBoundingClientRect();
+      mbAddImageFiles(e.dataTransfer?.files||[],e.clientX-rect.left,e.clientY-rect.top);
+    });
+    window.addEventListener('paste',e=>{
+      const tab=document.getElementById('tab-moodboard');
+      if(!tab||tab.classList.contains('hidden'))return;
+      if(document.activeElement?.closest('input,textarea,[contenteditable]'))return;
+      const files=[...(e.clipboardData?.items||[])].filter(it=>it.type.startsWith('image/')).map(it=>it.getAsFile()).filter(Boolean);
+      if(files.length){e.preventDefault();mbAddImageFiles(files);}
+    });
 
     function importPaletteToMoodboard() {
       state.moodboardItems.push({
@@ -2928,11 +3054,11 @@
           ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip();
           ctx.textBaseline='top';
           if(item.type==='image'){
-            const img=images.get(item.id),ratio=Math.max(w/img.naturalWidth,h/img.naturalHeight);
+            const img=images.get(item.id),ratio=Math.min(w/img.naturalWidth,h/img.naturalHeight);
             const dx=img.naturalWidth*ratio,dy=img.naturalHeight*ratio;
             ctx.drawImage(img,(w-dx)/2,(h-dy)/2,dx,dy);
           }else if(item.type==='note'){
-            ctx.fillStyle='#FEF3C7';ctx.fillRect(0,0,w,h);
+            ctx.fillStyle=item.bg||'#FEF3C7';ctx.fillRect(0,0,w,h);
             ctx.fillStyle='#1A2621';ctx.font='12px system-ui';
             moodboardText(ctx,item.text,12,12,w-24,h-24,17);
           }else if(item.type==='text'){

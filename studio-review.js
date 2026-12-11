@@ -1,4 +1,30 @@
-const reviewLabels={form:'Hình dáng',layout:'Bố cục',ratio:'Tỷ lệ',focal:'Trọng tâm',balance:'Cân bằng',rhythm:'Nhịp điệu',flow:'Dòng chảy',space:'Khoảng trống'};
+const reviewLabels={
+  form:'Hình dáng',
+  layout:'Bố cục',
+  ratio:'Tỷ lệ',
+  focal:'Trọng tâm',
+  balance:'Cân bằng',
+  rhythm:'Nhịp điệu',
+  flow:'Dòng chảy',
+  space:'Khoảng trống',
+  depth:'Phân tầng & Độ sâu',
+  texture:'Tương phản chất liệu & Khối',
+  anchor:'Tỷ lệ Hoa – Bình/Giấy & Điểm tụ'
+};
+const reviewHints={
+  form:'Phom tổng thể (tròn, tam giác lệch, chữ L, rủ, tự do...)? Đường bao ngoài gọn hay tơi, có cành thừa phá dáng không?',
+  layout:'Cấu trúc chính – phụ – đệm sắp xếp ra sao? Các cụm hoa có liên kết thành một tổng thể hay bị rời rạc?',
+  ratio:'Tỷ lệ Cao : Rộng và tỷ lệ hoa chính – hoa phụ – lá có chênh lệch rõ không?',
+  focal:'Điểm nhấn chính nằm ở đâu (gần giao điểm 1/3 hay lệch tâm)? Kích thước, màu sắc hoặc độ mở của hoa chủ có hút mắt ngay không?',
+  balance:'Cân bằng đối xứng hay bất đối xứng? Trọng lượng thị giác trái – phải, trên – dưới có bị nghiêng hay nặng đầu không?',
+  rhythm:'Sự lặp lại có chủ đích của màu sắc, kích thước bông (lớn – vừa – nhỏ) và khoảng cách giữa các bông có tạo nhịp chuyển đều không?',
+  flow:'Ánh mắt người xem di chuyển theo hướng nào (chéo, chữ S, chữ C, vươn lên hay rủ xuống)? Cành dẫn hướng có mượt không?',
+  space:'Khoảng thở (negative space) giữa các bông có đủ để từng bông khoe dáng không, hay bị nhồi kín / quá thưa?',
+  depth:'Có phân lớp tiền cảnh – trung cảnh – hậu cảnh (bông nhô ra, bông lùi sâu) không, hay các mặt hoa bị xếp phẳng trên cùng một mặt phẳng?',
+  texture:'Có sự tương phản giữa hoa khối tròn lớn, hoa chùm nhỏ, cành vươn mảnh và lá mịn/xù để tăng chiều sâu thị giác không?',
+  anchor:'Tỷ lệ tán hoa so với bình/giấy (gợi ý ~1 : 1,5 đến 1 : 1,618) và điểm tụ / cổ bình / nút thắt nơ giữ cấu trúc có gọn và chắc không?'
+};
+const measureIndex={form:0,layout:1,ratio:2,focal:3,balance:4,rhythm:5,flow:6,space:7};
 const reviewDrafts=new Map();
 const generalNote=document.getElementById('compUserNotes');
 let draft=structuredClone(state.compReviewDraft??{notes:{},general:'',id:null}), reviewSource='';
@@ -61,11 +87,16 @@ reviewList.append(choices,olderReports);
 reviewFields.after(saveReview,reviewStatus);
 function renderCompDiagnosis(){
   const selected=getSelectedCriteria();
-  document.getElementById('compFormBadge').textContent=selected.length+'/8 tiêu chí';
+  document.getElementById('compFormBadge').textContent=selected.length+'/'+Object.keys(reviewLabels).length+' tiêu chí';
+  const bodies=typeof compAutoResult!=='undefined'&&compAutoResult&&Array.isArray(compAutoResult.bodies)?compAutoResult.bodies:null;
   reviewFields.replaceChildren(...selected.map(key=>{
     const label=reviewNode('label',reviewLabels[key],'block text-xs font-semibold');
+    const hintText=bodies&&key in measureIndex?bodies[measureIndex[key]]:'';
+    if(hintText){
+      label.append(reviewNode('p','Gợi ý đo ảnh: '+hintText,'mt-0.5 text-[11px] font-normal text-[#5F6B64]'));
+    }
     const area=reviewNode('textarea','','block w-full mt-1 rounded-lg border p-2 font-normal');
-    area.rows=3;area.value=draft.notes[key]||'';
+    area.rows=3;area.placeholder=reviewHints[key]||'';area.value=draft.notes[key]||'';
     area.oninput=()=>{draft.notes[key]=area.value;rememberReviewDraft();};
     label.append(area);return label;
   }));

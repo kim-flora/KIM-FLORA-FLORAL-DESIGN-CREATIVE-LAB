@@ -196,7 +196,19 @@ function freehandStudio(script,html){
     .replaceAll('Bước 3: Xem trực quan','Bước 2: Xem ảnh').replaceAll('(Bước 5)','(Bước 4)')
     .replace(/data-cstep="([345])"/g,(_,n)=>`data-cstep="${n-1}"`);
   script=splice(script,'function getSelectedCriteria()', 'const reviewLabels=',`function getSelectedCriteria(){return Object.keys(reviewLabels);}
-    function analyzeFloralComposition(){renderCompDiagnosis();}
+    ${read('studio-composition-measure.js')}
+    function analyzeFloralComposition(){
+      if(compBgImg.complete&&compBgImg.naturalWidth){
+        const scale=Math.min(1,180/Math.max(compCanvas.width,compCanvas.height));
+        const off=document.createElement('canvas');
+        off.width=Math.max(1,Math.round(compCanvas.width*scale));
+        off.height=Math.max(1,Math.round(compCanvas.height*scale));
+        const ctx=off.getContext('2d');
+        ctx.drawImage(compBgImg,0,0,off.width,off.height);
+        compAutoResult=measureStudioComposition(ctx.getImageData(0,0,off.width,off.height).data,off.width,off.height,{});
+      }
+      renderCompDiagnosis();
+    }
     `).replace('activeGuideReset(); changeReviewSource(src);','changeReviewSource(src);')
     .replaceAll('if(useGuides.checked)analyzeFloralComposition();','')
     .replace("const desc = a.tool === 'focal'", "const desc = a.tool === 'pen' ? 'Nét bút tự do' : a.tool === 'focal'");
@@ -319,7 +331,7 @@ function preserveStudioState(source){
         pixelCtx.drawImage(img,0,0,pixelCanvas.width,pixelCanvas.height);
         state.currentImageDataUrl=pixelCanvas.toDataURL('image/png');`);
   source=source.replace('function loadCompImage(src) {','function loadCompImage(src,restore=false) {')
-    .replace('function loadCompImage(src,restore=false) { changeReviewSource(src);','function loadCompImage(src,restore=false,onReady) {')
+    .replace('function loadCompImage(src,restore=false) { changeReviewSource(src);','function loadCompImage(src,restore=false,onReady) { if(!restore)state.compAnnotations=[];')
     .replace('compBgImg.onload = () => {','const requestedImage=compBgImg;\n      compBgImg.onload = () => {\n        if(requestedImage!==compBgImg)return;')
     .replace('compCanvas.height = Math.round(compBgImg.height * scale);',`compCanvas.height = Math.round(compBgImg.height * scale);
         if(!restore){

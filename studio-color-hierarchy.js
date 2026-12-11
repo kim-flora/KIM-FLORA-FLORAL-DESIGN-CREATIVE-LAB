@@ -70,51 +70,66 @@
       const issue=(level,title,text)=>issues.push({level,title,text});
       const swatchOf=entry=>state.palette.find(swatch=>swatch.hex===entry.hex&&!swatch.locked);
 
-      // 1. Color masses
-      if(main&&secondary&&main.total<secondary.total*1.3)
-        issue('warn','Mảng chính và mảng phụ gần cân nhau',
-          'Chủ đạo '+hierarchyPercent(main.total)+' so với phụ '+hierarchyPercent(secondary.total)+'. Khi hai mảng xấp xỉ nhau, mắt không xác định được tông chủ, tác phẩm trông chia đôi. Nên giữ mảng chính gấp ít nhất 1,5–2 lần mảng phụ.');
-      if(main&&main.status==='low')
-        issue('warn','Mảng chính chưa đủ áp đảo','Mảng chính chỉ '+hierarchyPercent(main.total)+'. '+main.why);
-      if(foliage&&main&&foliage.total>main.total)
-        issue('warn','Lá & cành đang lấn hoa chính',
-          'Lá chiếm '+hierarchyPercent(foliage.total)+', nhiều hơn màu chủ đạo ('+hierarchyPercent(main.total)+'). Phù hợp phong cách tự nhiên/ikebana, nhưng với thiết kế lấy hoa làm trọng tâm hãy giảm lá hoặc tăng cụm hoa chính.');
-      if(accent&&accent.status==='high')
-        issue('warn','Màu nhấn quá nhiều','Màu nhấn chiếm '+hierarchyPercent(accent.total)+'. Khi điểm nhấn lan rộng, nó trở thành mảng màu và mất tác dụng dẫn mắt.');
-      if(!accent)
-        issue('info','Chưa có màu nhấn','Tác phẩm chưa có màu đậm hoặc tương phản ở mảng nhỏ. Không bắt buộc với phong cách đơn sắc, nhưng tiêu điểm sẽ phải dựa vào hình dáng và kích thước hoa.');
-
-      // 2. Visual hierarchy
-      const first=ladder[0], expectedFirst=accent?'accent':'main';
-      if(first&&first.roleKey&&hierarchyRank[first.roleKey]>=4)
-        issue('alert','Tiêu điểm bị vật liệu phụ chiếm',
-          first.hex+' ('+colorRoleLabel(first.roleKey)+') có sức hút cao nhất ('+first.pull+'/100). Mắt sẽ dừng ở đây trước hoa chính. Cần làm dịu màu này hoặc tăng độ nổi của màu nhấn.');
-      else if(first&&first.roleKey!==expectedFirst&&first.roleKey==='secondary')
-        issue('alert','Màu phụ đang tranh tiêu điểm',
-          first.hex+' (màu phụ) hút mắt hơn '+(accent?'màu nhấn':'màu chủ đạo')+'. Hai điểm cùng gọi mắt làm thứ bậc rối; nên giảm độ rực màu phụ.');
-      const contenders=ladder.filter(entry=>first&&first.pull-entry.pull<=8);
-      if(contenders.length>=3)
-        issue('warn','Quá nhiều điểm cạnh tranh',
-          contenders.map(entry=>entry.hex).join(', ')+' có sức hút gần như nhau. Một thiết kế rõ thứ bậc chỉ có 1 tiêu điểm, 1–2 điểm phụ, còn lại lùi về nền.');
-      if(accent&&main&&accent.pull<main.pull+5)
-        issue('warn','Màu nhấn chưa đủ nổi',
-          'Sức hút màu nhấn '+accent.pull+'/100, không cao hơn rõ màu chủ đạo ('+main.pull+'/100). Màu nhấn cần chênh sáng hoặc chênh độ rực rõ rệt so với nền.');
-
-      // 3. Value and temperature
+      // Value, temperature and mood detection first so feedback respects design style
       const values={light:0,mid:0,dark:0,warm:0,cool:0,neutral:0};
       for(const entry of entries){
         values[entry.lab.L>=70?'light':entry.lab.L<40?'dark':'mid']+=share(entry);
         values[entry.warm?'warm':entry.cool?'cool':'neutral']+=share(entry);
       }
       const valueSpan=Math.max(...entries.map(entry=>entry.lab.L))-Math.min(...entries.map(entry=>entry.lab.L));
-      if(valueSpan<25)
-        issue('warn','Cấu trúc sáng – tối phẳng','Chênh sáng lớn nhất chỉ '+Math.round(valueSpan)+' L*. Thiếu tương phản giá trị khiến tác phẩm thiếu chiều sâu khi nhìn xa hoặc chụp ảnh. Thêm một màu tối ở lõi hoặc một màu sáng ở rìa.');
-      else if(values.dark<5)
-        issue('info','Thiếu mảng tối','Không có mảng tối đáng kể: tác phẩm nhẹ, bay. Một ít lá đậm hoặc hoa sẫm ở phần thấp sẽ tạo chân đế và chiều sâu.');
-      else if(values.light<5)
-        issue('info','Thiếu mảng sáng','Không có mảng sáng: tác phẩm nặng, khó thở. Một vài điểm sáng ở rìa và phần trên giúp mở bố cục.');
+      const isMoody=values.dark>=45&&values.light<15;
+      const isAiry=values.light>=45&&values.dark<15;
+
+      // 1. Color masses (merged & style-aware)
+      if(main&&secondary&&main.total<secondary.total*1.25){
+        issue('warn','Tỷ lệ hoa chính và hoa phụ đang gần bằng nhau',
+          'Chủ đạo '+hierarchyPercent(main.total)+' và phụ '+hierarchyPercent(secondary.total)+'. Nếu muốn tác phẩm có tông rõ ràng ngay từ xa, nên tăng mảng chính lên gấp 1,5–2 lần mảng phụ (trừ khi bạn chủ ý phối trộn đều kiểu tự nhiên).');
+      }else if(main&&main.status==='low'){
+        issue('warn','Mảng hoa chính còn hơi ít ('+hierarchyPercent(main.total)+')',
+          'Tăng cụm hoa chính lên khoảng 45–60% sẽ giúp người nhìn nhận ra ngay tông màu chủ đạo.');
+      }
+      if(foliage&&main&&foliage.total>main.total){
+        if(foliage.total>50){
+          issue('warn','Lá & cành đang chiếm quá nửa ('+hierarchyPercent(foliage.total)+')',
+            'Lá nhiều hơn hoa chính ('+hierarchyPercent(main.total)+'). Phù hợp phong cách sân vườn/ikebana nhiều xanh, nhưng nếu làm hoa thương mại nên bớt lá xuống khoảng 20–30%.');
+        }else{
+          issue('info','Lá nhiều hơn hoa chính (phong cách tự nhiên)',
+            'Lá chiếm '+hierarchyPercent(foliage.total)+' so với hoa chính '+hierarchyPercent(main.total)+', tạo cảm giác thoáng và hữu cơ. Nếu muốn bó/bình dày hoa hơn, chỉ cần tăng nhẹ cụm hoa chính.');
+        }
+      }
+      if(accent&&accent.status==='high')
+        issue('warn','Màu nhấn hơi rộng ('+hierarchyPercent(accent.total)+')',
+          'Màu nhấn nên gọn khoảng 5–12% ở vùng tiêu điểm; nếu dùng nhiều hơn, nó sẽ chuyển thành mảng màu phụ thứ hai.');
+      if(!accent)
+        issue('info','Phối màu dịu/chuyển sắc (không có màu nhấn gắt)',
+          'Bảng màu thiên về sự êm ái hoặc đơn sắc; hãy tạo điểm nhấn bằng kích thước bông hoa lớn hoặc dáng cánh khác biệt.');
+
+      // 2. Visual hierarchy
+      const first=ladder[0], expectedFirst=accent?'accent':'main';
+      if(first&&first.roleKey&&hierarchyRank[first.roleKey]>=4)
+        issue('alert',colorRoleLabel(first.roleKey)+' đang nổi hơn hoa',
+          first.hex+' ('+colorRoleLabel(first.roleKey)+') đang hút mắt nhất. Nên chọn giấy/bình/lá dịu hơn hoặc đẩy sắc hoa chính rực hơn một chút.');
+      else if(first&&first.roleKey!==expectedFirst&&first.roleKey==='secondary')
+        issue('warn','Hoa phụ ('+first.hex+') đang hút mắt hơn hoa chính',
+          'Nếu đây là ý đồ nhấn bằng hoa phụ thì giữ nguyên; còn muốn hoa chính dẫn dắt, hãy giảm nhẹ độ rực hoặc số lượng của '+first.hex+'.');
+      const contenders=ladder.filter(entry=>first&&first.pull-entry.pull<=8);
+      if(contenders.length>=3)
+        issue('info','Nhiều màu có độ nổi tương đương',
+          contenders.map(entry=>entry.hex).join(', ')+' đang ngang sức nhau. Hợp kiểu cắm trộn tự nhiên (garden/meadow); nếu muốn rõ trọng tâm hơn thì gom 1 màu làm điểm nhấn chính.');
+
+      // 3. Value & mood notes (non-dogmatic)
+      if(valueSpan<22)
+        issue('info','Độ chênh sáng – tối nhẹ (hòa sắc êm)',
+          'Các màu có độ sáng gần nhau nên tổng thể rất dịu mắt. Khi cắm thật, nên đặt hoa đậm/nụ nhỏ vào lõi sâu để tác phẩm không bị phẳng.');
+      else if(isMoody)
+        issue('info','Phong cách trầm cổ điển (Moody)',
+          'Bảng màu thiên tối tạo chiều sâu và cảm giác sang trọng. Giữ nguyên nếu thích chất cổ điển, hoặc chêm vài nụ sáng nhẹ ở rìa ngoài nếu cần thêm độ thoáng.');
+      else if(isAiry)
+        issue('info','Phong cách sáng nhẹ, bay bổng',
+          'Ít mảng tối giúp tác phẩm nhẹ nhàng. Có thể lót thêm ít lá sẫm hoặc cuống tối ở phần thấp để tạo chân đế vững.');
       if(values.warm>25&&values.cool>25&&Math.abs(values.warm-values.cool)<12)
-        issue('info','Nóng – lạnh cân nhau','Ấm '+hierarchyPercent(values.warm)+' và lạnh '+hierarchyPercent(values.cool)+'. Nên để một bên chiếm ưu thế; màu ấm tiến về phía trước, màu lạnh lùi ra sau tạo chiều sâu.');
+        issue('info','Sắc ấm và lạnh đang cân bằng',
+          'Ấm '+hierarchyPercent(values.warm)+' · lạnh '+hierarchyPercent(values.cool)+'. Đặt nhóm màu ấm ở phía trước/tâm và nhóm màu lạnh lùi ra rìa sẽ tạo chiều sâu tự nhiên.');
 
       // 4. Corrections with one-click edits
       if(main&&(main.status==='low'||(secondary&&main.total<secondary.total*1.3)))
@@ -155,7 +170,8 @@
 
       // Placement guidance from the allocation
       const list=members=>members.map(entry=>entry.hex).join(', ');
-      const placement=[];
+      const styleSummary=isMoody?'Trầm cổ điển (Moody) — ưu tiên độ sâu, chuyển sắc êm giữa các cụm hoa.':isAiry?'Sáng nhẹ (Airy/Pastel) — ưu tiên độ thoáng, rìa nhẹ bay.':valueSpan<22?'Chuyển sắc êm (Tương đồng) — ăn điểm ở chất liệu hoa và chuyển độ mượt.':'Tương phản rõ — phân tách rành mạch cụm chính, cụm phụ và điểm nhấn.';
+      const placement=[['Phong cách gợi ý',styleSummary]];
       if(accent)placement.push(['Tiêu điểm',list(accent.members)+' đặt '+focalPlacement[type]+'. Lặp lại 2–3 điểm nhỏ theo tam giác lệch để dẫn mắt quay về tiêu điểm.']);
       if(main)placement.push(['Mảng chính',list(main.members)+' gom thành cụm lớn quanh tiêu điểm và thân tác phẩm; không rải đều từng bông.']);
       if(secondary)placement.push(['Mảng phụ',list(secondary.members)+' xếp theo nhóm lẻ (3, 5) đan vào mảng chính, theo đường chéo để tạo nhịp.']);
@@ -164,8 +180,11 @@
       const darkest=[...entries].sort((a,b)=>a.lab.L-b.lab.L)[0], lightest=[...entries].sort((a,b)=>b.lab.L-a.lab.L)[0];
       placement.push(['Trọng lượng',darkest.hex+' (tối nhất) nặng thị giác: đặt thấp và gần tâm. '+lightest.hex+' (sáng nhất) nhẹ: đặt cao và ra rìa để tác phẩm đứng vững.']);
 
-      const penalty=issues.reduce((sum,item)=>sum+(item.level==='alert'?22:item.level==='warn'?12:4),0);
-      return {entries,groups,ladder,values,valueSpan,issues,fixes,placement,score:Math.max(0,100-penalty),type};
+      const rankOrder={alert:0,warn:1,info:2};
+      issues.sort((a,b)=>rankOrder[a.level]-rankOrder[b.level]);
+      const topIssues=issues.slice(0,3);
+      const penalty=topIssues.reduce((sum,item)=>sum+(item.level==='alert'?16:item.level==='warn'?10:0),0);
+      return {entries,groups,ladder,values,valueSpan,issues:topIssues,fixes,placement,score:Math.max(0,100-penalty),type};
     }
 
     function applyHierarchyRatios(){
@@ -306,7 +325,7 @@
       host.append(ladder);
 
       // Diagnosis
-      const diagnosis=hierarchySection('3. Kiểm soát thứ bậc thị giác');
+      const diagnosis=hierarchySection('3. Nhận xét & Gợi ý theo phong cách');
       if(report.issues.length){
         const list=assessmentElement('ul');
         list.className='floral-report-issues';

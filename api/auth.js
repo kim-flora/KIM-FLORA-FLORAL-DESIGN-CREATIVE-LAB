@@ -87,7 +87,7 @@ export default async function handler(req, res) {
     if (req.method !== 'POST') return error(405, 'Phương thức không được hỗ trợ.');
     const host = req.headers.host;
     if (!host || req.headers.origin !== 'https://' + host ||
-        req.headers['content-type']?.split(';')[0] !== 'application/json') {
+        req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') {
       return error(403, 'Yêu cầu không hợp lệ.');
     }
 

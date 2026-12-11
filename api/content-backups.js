@@ -9,7 +9,7 @@ export default async function handler(req, res) {
   try {
     if (!(await hasStudioSession(req))) return fail(401, 'Vui lòng đăng nhập lại.');
     if (req.method === 'POST' && (req.headers.origin !== 'https://' + req.headers.host ||
-        req.headers['content-type']?.split(';')[0] !== 'application/json')) {
+        req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json')) {
       return fail(403, 'Yêu cầu không hợp lệ.');
     }
     if (req.query.head === '1') {

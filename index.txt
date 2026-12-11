@@ -2758,7 +2758,7 @@
         el.dataset.id = item.id;
 
         if (item.type === 'image') {
-          el.innerHTML = `<img src="${operationsText(item.src)}" class="w-full h-full object-cover rounded-lg shadow-md pointer-events-none" /><div class="mb-resize-handle"></div>`;
+          el.innerHTML = `<img src="${operationsText(item.src)}" class="w-full h-full object-contain rounded-lg shadow-md pointer-events-none" /><div class="mb-resize-handle"></div>`;
         } else if (item.type === 'note') {
           el.innerHTML = `<textarea class="w-full h-full p-3 rounded-lg bg-[#FEF3C7] border border-amber-300 shadow-md text-xs text-[#1A2621] resize-none focus:outline-none">${operationsText(item.text)}</textarea><div class="mb-resize-handle"></div>`;
           el.querySelector('textarea').oninput = (e) => { item.text = e.target.value; persist(); };
@@ -3121,8 +3121,10 @@
 
       const budget = Number(document.getElementById('recipeBudgetInput')?.value) || 0;
       const bEl = document.getElementById('recipeBudgetStatus');
-      if (budget > 0) {
-        if (suggestedPrice <= budget) bEl.innerHTML = `<span class="text-[#5A7364]">✓ Đạt ngân sách (Dư ${formatVND(budget - suggestedPrice)})</span>`;
+      if (bEl) {
+        if (budget <= 0) bEl.textContent = '';
+        else if (!Number.isFinite(suggestedPrice)) bEl.textContent = 'Chưa tính được giá bán để đối chiếu ngân sách.';
+        else if (suggestedPrice <= budget) bEl.innerHTML = `<span class="text-[#5A7364]">✓ Đạt ngân sách (Dư ${formatVND(budget - suggestedPrice)})</span>`;
         else bEl.innerHTML = `<span class="text-red-600">⚠ Vượt ngân sách ${formatVND(suggestedPrice - budget)}</span>`;
       }
 
@@ -3143,7 +3145,7 @@
       el.innerHTML = list.length ? list.map((rec, idx) => `
         <div class="p-2.5 rounded-xl bg-[#F7F4EF] border border-[#E4DFD5] flex items-center justify-between gap-2 text-xs">
           <div class="flex items-center gap-2 min-w-0">
-            ${rec.photo ? `<img src="${rec.photo}" class="w-10 h-10 rounded-lg object-cover shrink-0" />` : ''}
+            ${rec.photo ? `<img src="${operationsText(rec.photo)}" class="w-10 h-10 rounded-lg object-contain bg-white shrink-0" />` : ''}
             <div class="min-w-0">
               <div class="font-semibold truncate">${operationsText(rec.name)}</div>
               <div class="text-[10px] text-[#5F6B64]">${operationsText(rec.category)} · Size ${operationsText(rec.size || 'M')}</div>

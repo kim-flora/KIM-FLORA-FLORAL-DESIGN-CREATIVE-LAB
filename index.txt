@@ -805,6 +805,9 @@
           <button id="btnAddInvModal" class="px-3 py-1.5 rounded-lg bg-[#A65A42] hover:bg-[#8E4A35] text-white text-xs font-medium flex items-center gap-1.5">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i> Thêm nguyên liệu
           </button>
+          <button id="btnExportLowStock" class="px-3 py-1.5 rounded-lg bg-[#1A2621] hover:bg-[#2E3F37] text-white text-xs font-medium flex items-center gap-1.5">
+            <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i> Phiếu cần nhập
+          </button>
           <button id="btnExportInvCsv" class="px-3 py-1.5 rounded-lg bg-white border border-[#E4DFD5] hover:bg-[#EAE5DC] text-xs font-medium flex items-center gap-1.5">
             <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Xuất CSV
           </button>
@@ -2491,32 +2494,70 @@
 
       const lowCount = state.inventory.filter(x => x.stock <= x.minStock).length;
       const totalVal = state.inventory.reduce((s, x) => s + x.cost * x.stock, 0);
+      const recipeNeedsMap = new Map(productionNeeds().filter(n => n.item).map(n => [n.id, n]));
+      const recipeShortCount = [...recipeNeedsMap.values()].filter(n => n.short > 0).length;
       document.getElementById('invKpiBar').innerHTML = `
         <div class="panel-card p-3"><div class="text-[11px] text-[#5F6B64]">Tổng mã nguyên liệu</div><div class="mono-num text-lg font-bold">${state.inventory.length}</div></div>
         <div class="panel-card p-3"><div class="text-[11px] text-[#5F6B64]">Tổng giá trị tồn kho</div><div class="mono-num text-lg font-bold">${formatVND(totalVal)}</div></div>
         <div class="panel-card p-3"><div class="text-[11px] text-[#5F6B64]">Sắp hết hàng (≤ ngưỡng)</div><div class="mono-num text-lg font-bold ${lowCount ? 'text-red-600' : 'text-[#5A7364]'}">${lowCount} mã</div></div>
+        <div class="panel-card p-3"><div class="text-[11px] text-[#5F6B64]">Dùng cho Định mức hiện tại</div><div class="mono-num text-lg font-bold ${recipeShortCount ? 'text-red-600' : 'text-[#1A2621]'}">${recipeNeedsMap.size} mã${recipeShortCount ? ' (thiếu ' + recipeShortCount + ')' : ''}</div></div>
       `;
 
       const tbody = document.getElementById('invTableBody');
       tbody.innerHTML = filtered.length?'':'<tr><td colspan="7" class="p-4">Không có nguyên liệu phù hợp.</td></tr>';
       filtered.forEach(item => {
         const isLow = item.stock <= item.minStock;
+        const needInfo = recipeNeedsMap.get(item.id);
+        const needBadge = needInfo
+          ? `<div class="text-[10px] mt-0.5 ${needInfo.short > 0 ? 'text-red-600 font-semibold' : 'text-[#5A7364]'}">Đang giữ cho đơn: ${needInfo.qty} ${operationsText(item.unit)}${needInfo.short > 0 ? ' (thiếu ' + needInfo.short + ')' : ''}</div>`
+          : '';
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="py-2 px-3 mono-num text-[#5F6B64]">${operationsText(item.sku)}</td>
-          <td class="py-2 px-3 font-medium">${operationsText(item.name)}</td>
+          <td class="py-2 px-3 font-medium">${operationsText(item.name)}${needBadge}</td>
           <td class="py-2 px-2"><span class="px-2 py-0.5 rounded-full bg-[#F7F4EF] border border-[#E4DFD5] text-[11px]">${operationsText(item.category)}</span></td>
           <td class="py-2 px-2 mono-num">${formatVND(item.cost)} / ${operationsText(item.unit)}</td>
           <td class="py-2 px-2 mono-num font-semibold ${isLow ? 'text-red-600' : ''}">${item.stock} ${operationsText(item.unit)} ${isLow ? '⚠' : ''}</td>
           <td class="py-2 px-2 text-[#5F6B64]">${operationsText(item.supplier)}</td>
-          <td class="py-2 px-2 text-right space-x-1">
-            <button data-id="${operationsText(item.id)}" class="inv-plus px-2 py-1 rounded bg-[#F7F4EF] hover:bg-[#EAE5DC] text-[11px]">Cập nhật</button>
+          <td class="py-2 px-2 text-right whitespace-nowrap space-x-1">
+            <button data-id="${operationsText(item.id)}" class="inv-restock px-2 py-1 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px]" title="Nhập thêm hàng vào kho">+ Nhập</button>
+            <button data-id="${operationsText(item.id)}" class="inv-to-recipe px-2 py-1 rounded bg-[#1A2621] text-white hover:bg-[#2E3F37] text-[11px]" title="Đưa nguyên liệu này vào tab Định mức & Giá">+ Định mức</button>
+            <button data-id="${operationsText(item.id)}" class="inv-plus px-2 py-1 rounded bg-[#F7F4EF] hover:bg-[#EAE5DC] text-[11px]">Sửa</button>
             <button data-id="${operationsText(item.id)}" class="inv-del px-2 py-1 rounded bg-red-50 text-red-700 hover:bg-red-100 text-[11px]">Xóa</button>
           </td>
         `;
         tbody.appendChild(tr);
       });
 
+      tbody.querySelectorAll('.inv-restock').forEach(b => {
+        b.onclick = () => {
+          const item = state.inventory.find(x => x.id === b.dataset.id);
+          if (!item) return;
+          showModal({
+            title: 'Nhập thêm kho: ' + item.name,
+            bodyHtml: `<p class="text-xs text-[#5F6B64] mb-2">Tồn hiện tại: <strong>${item.stock} ${operationsText(item.unit)}</strong></p><label class="text-xs block">Số lượng nhập thêm (${operationsText(item.unit)})<input id="mRestockQty" type="number" min="0.1" step="0.1" value="10" class="block w-full border rounded px-2 py-1.5 mt-1"></label>`,
+            confirmText: 'Cộng vào kho',
+            onConfirm: () => {
+              const add = Math.round((Number(document.getElementById('mRestockQty').value) || 0) * 100) / 100;
+              if (add <= 0) return false;
+              item.stock = Math.round((item.stock + add) * 100) / 100;
+              persist(); renderInventory(); renderRecipe();
+              showToast(`Đã nhập thêm ${add} ${item.unit} ${item.name}.`, 'success');
+            }
+          });
+        };
+      });
+      tbody.querySelectorAll('.inv-to-recipe').forEach(b => {
+        b.onclick = () => {
+          const item = state.inventory.find(x => x.id === b.dataset.id);
+          if (!item) return;
+          const existing = state.recipe.items.find(x => x.invId === item.id);
+          if (existing) existing.qty = Math.round((existing.qty + 1) * 100) / 100;
+          else state.recipe.items.push({ invId: item.id, qty: 1 });
+          persist(); renderInventory(); renderRecipe();
+          showToast(`Đã đưa "${item.name}" vào Định mức & Giá.`, 'success');
+        };
+      });
       tbody.querySelectorAll('.inv-plus').forEach(b => {
         b.onclick = () => {
           const item = state.inventory.find(x => x.id === b.dataset.id);
@@ -2539,6 +2580,18 @@
     document.getElementById('invSearchInput').oninput = renderInventory;
     document.getElementById('invLowOnly').onchange = renderInventory;
     document.getElementById('invCategoryFilter').onchange = renderInventory;
+    document.getElementById('btnExportLowStock').onclick = () => {
+      const needs = new Map(productionNeeds().filter(n => n.item && n.short > 0).map(n => [n.id, n.short]));
+      const list = state.inventory.filter(x => x.stock <= x.minStock || needs.has(x.id));
+      if (!list.length) return showToast('Kho đang đủ, chưa có mã nào dưới ngưỡng hoặc thiếu cho đơn.', 'info');
+      const lines = ['PHIEU NHAP HANG KHO HOA - KIM FLORA', '---'].concat(list.map(x => {
+        const recNeed = needs.get(x.id) || 0;
+        const suggestBuy = Math.max(recNeed, Math.max(0, Math.ceil((x.minStock * 2 - x.stock) * 10) / 10));
+        return `- ${x.name} (${x.sku}): Ton ${x.stock} ${x.unit} | Can nhap them ~${suggestBuy} ${x.unit} | NCC: ${x.supplier || 'Tu do'} (~${formatVND(suggestBuy * x.cost)})`;
+      }));
+      downloadFile('kim_flora_phieu_nhap_kho.txt', lines.join('\n'), 'text/plain;charset=utf-8');
+      showToast('Đã xuất phiếu cần nhập kho!', 'success');
+    };
     document.getElementById('btnExportInvCsv').onclick = () => {
       const cell=value=>{
         const text=String(value??'');

@@ -30,7 +30,7 @@ export function sampledPalette(img, count, flowers) {
     if (foreground < Math.max(1, thumb.width * thumb.height * .008)) return [];
     const darkNeutral = (data, index) => {
       const r=data[index],g=data[index+1],b=data[index+2];
-      return Math.max(r,g,b)<68 && Math.max(r,g,b)-Math.min(r,g,b)<19;
+      return Math.max(r,g,b)<74 && Math.max(r,g,b)-Math.min(r,g,b)<28;
     };
     let edge=0,darkEdge=0;
     for(let y=0;y<thumb.height;y++)for(let x=0;x<thumb.width;x++){
@@ -55,7 +55,7 @@ export function sampledPalette(img, count, flowers) {
   }
   const colors = extractPalette(pixels.data, count, pixels.width, flowers);
   const percentages = allocate(colors.map(color => color.weight), 100);
-  return colors.map(({hex}, index) => ({hex, percent:percentages[index]}));
+  return colors.map(({hex}, index) => ({hex, percent:percentages[index]})).filter(c => c.percent > 0);
 }
 
 export async function extractImagePalette(img, count, flowers, signal) {

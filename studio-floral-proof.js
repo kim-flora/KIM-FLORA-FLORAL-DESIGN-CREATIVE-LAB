@@ -20,7 +20,11 @@
       const sorted=[...palette].sort((a,b)=>b.ratio-a.ratio);
       const foliage=sorted.find(({hex})=>{
         const {r,g,b}=hexToRgb(hex),{h,s}=rgbToHsl(r,g,b);
-        return h>=75 && h<=165 && s>=12;
+        if(h>=75 && h<=170 && s>=12)return true;
+        // Olive leaves sit at yellow-green hues; keep bright yellow flowers out (same guard as studio-color-roles.js).
+        if(h<42 || h>=75 || s<12)return false;
+        const lab=rgbToLab(r,g,b);
+        return lab.L<=65 && lab.a<=2;
       });
       const flowers=sorted.filter(swatch=>swatch!==foliage);
       const fallback=[flowers[0],flowers[1]??flowers[0],flowers[2]??flowers[1]??flowers[0],

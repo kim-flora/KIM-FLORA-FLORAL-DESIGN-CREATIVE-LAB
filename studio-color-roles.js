@@ -37,7 +37,7 @@
     function colorRoleTraits(swatch){
       const {r,g,b}=hexToRgb(swatch.hex), lab=rgbToLab(r,g,b), {h,s}=rgbToHsl(r,g,b);
       return {swatch,lab,ratio:Math.max(0,Number(swatch.ratio)||0),
-        green:h>=70&&h<=170&&s>=8&&lab.C>=6, neutral:lab.C<12};
+        green:((h>=70&&h<=170&&s>=8)||(h>=42&&h<70&&s>=12&&lab.L<=65&&lab.a<=2))&&lab.C>=6, neutral:lab.C<12};
     }
     const colorRoleDistance=(a,b)=>Math.hypot(a.L-b.L,a.a-b.a,a.b-b.b);
 
@@ -59,7 +59,7 @@
       const take=item=>{rest=rest.filter(other=>other!==item);return item;};
       const main=take(rest[0]);
       set(main,'main');
-      const deep=rest.filter(item=>item.lab.L<50&&item.lab.L<main.lab.L-12).sort((a,b)=>a.lab.L-b.lab.L)[0];
+      const deep=rest.filter(item=>!item.neutral&&item.lab.L<50&&item.lab.L<main.lab.L-12).sort((a,b)=>a.lab.L-b.lab.L)[0];
       const contrast=rest.filter(item=>!item.neutral&&colorRoleDistance(item.lab,main.lab)>=30)
         .sort((a,b)=>(colorRoleDistance(b.lab,main.lab)+.3*b.lab.C)-(colorRoleDistance(a.lab,main.lab)+.3*a.lab.C))[0];
       const accentPick=deep??(rest.length>=2?contrast:undefined);
@@ -79,7 +79,7 @@
       // Keep accents scarce: at most two, the rest support the main colors.
       let accents=[...roles.values()].filter(role=>role==='accent').length;
       for(const item of rest){
-        const deepAccent=item.lab.L<50&&accents<2;
+        const deepAccent=!item.neutral&&item.lab.L<50&&accents<2;
         if(deepAccent)accents++;
         set(item,deepAccent?'accent':item.neutral?'bridge':item.lab.L>=58?'wrap':'secondary');
       }

@@ -240,9 +240,9 @@
       const head=assessmentElement('div');
       head.className='floral-report-score';
       const score=assessmentElement('strong',report.score+'/100');
-      const verdict=report.score>=80?'Thứ bậc thị giác rõ ràng':report.score>=55?'Thứ bậc chưa thật rõ':'Thứ bậc rối, cần chỉnh';
+      const verdict=report.score>=80?'Bố cục màu hài hòa':report.score>=55?'Có thể tinh chỉnh nhẹ':'Cần cân lại tỷ lệ màu';
       const alerts=report.issues.filter(item=>item.level!=='info').length;
-      head.append(score,assessmentElement('span',verdict+' · '+(alerts?alerts+' điểm cần chỉnh':'không có lỗi lớn')+' · '+colorDesignTypes[report.type][0]));
+      head.append(score,assessmentElement('span',verdict+' · '+(alerts?alerts+' gợi ý điều chỉnh':'tỷ lệ hợp lý')+' · '+colorDesignTypes[report.type][0]));
       host.append(head);
 
       // Color masses
@@ -268,7 +268,7 @@
         const status=group.status==='ok'?'Đạt':group.status==='low'?'Thấp':'Cao';
         row.append(name,
           assessmentElement('span',hierarchyPercent(group.total)+' · chuẩn '+group.low+'–'+group.high+'% · '+status),
-          assessmentElement('span','L* '+Math.round(group.L)+' · C* '+Math.round(group.C)),
+          (()=>{const s=assessmentElement('span',(group.L>=70?'Sáng':group.L<40?'Trầm/Tối':'Trung bình')+' · '+(group.C>=42?'Rực rõ':group.C<16?'Dịu nhẹ':'Vừa phải'));s.title='L* '+Math.round(group.L)+' · C* '+Math.round(group.C);return s;})(),
           assessmentElement('small',group.why));
         table.append(row);
       }
@@ -276,7 +276,7 @@
       host.append(masses);
 
       // Visual hierarchy
-      const ladder=hierarchySection('2. Tư duy thiết kế – Thứ bậc thị giác','Sức hút tính từ độ tương phản với toàn bộ bản phối, độ rực và nhiệt độ màu (màu ấm tiến lên). Thứ tự mong muốn: màu nhấn → màu chủ đạo → màu phụ → liên kết, lá, vật liệu nền.');
+      const ladder=hierarchySection('2. Điểm hút mắt (Thứ bậc màu)','Thứ tự lý tưởng để bó/bình hoa có chiều sâu: màu nhấn hút mắt đầu tiên → màu chủ đạo giữ tông → màu phụ → lá & nền.');
       const levels=assessmentElement('ol');
       levels.className='floral-report-ladder';
       for(const [index,entry] of report.ladder.entries()){
@@ -289,16 +289,19 @@
         fill.style.width=entry.pull+'%';
         fill.style.backgroundColor=entry.hex;
         meter.append(fill);
-        const level=index===0?'Cấp 1 · mắt dừng đầu tiên':index<3?'Cấp 2 · điểm phụ':'Cấp 3 · nền';
-        item.append(label,meter,assessmentElement('small','Sức hút '+entry.pull+' · trọng lượng '+hierarchyPercent(entry.weightShare)+' · '+level));
+        const level=index===0?'Mắt nhìn đầu tiên (Tiêu điểm)':index<3?'Điểm phụ hỗ trợ':'Màu nền & lá';
+        const lvlEl=assessmentElement('small',level);
+        lvlEl.title='Sức hút '+entry.pull+'/100 · trọng lượng '+hierarchyPercent(entry.weightShare);
+        item.append(label,meter,lvlEl);
         levels.append(item);
       }
       ladder.append(levels);
       const {values}=report;
       const structure=assessmentElement('p');
       structure.className='floral-report-values';
-      structure.textContent='Sáng – trung – tối: '+hierarchyPercent(values.light)+' / '+hierarchyPercent(values.mid)+' / '+hierarchyPercent(values.dark)+
-        ' · Chênh sáng lớn nhất '+Math.round(report.valueSpan)+' L* · Ấm '+hierarchyPercent(values.warm)+', lạnh '+hierarchyPercent(values.cool)+', trung tính '+hierarchyPercent(values.neutral)+'.';
+      const toneMain=values.dark>=55?'Thiên trầm/tối':values.light>=55?'Thiên sáng nhẹ':'Cân bằng sáng – tối';
+      const contrastLabel=report.valueSpan>=45?'Mạnh (có chiều sâu)':report.valueSpan>=25?'Vừa phải':'Nhẹ (ít chênh sáng)';
+      structure.textContent='Tông tổng thể: '+toneMain+' · Tương phản sáng–tối: '+contrastLabel+' · Sắc ấm '+hierarchyPercent(values.warm)+', lạnh '+hierarchyPercent(values.cool)+', trung tính '+hierarchyPercent(values.neutral)+'.';
       ladder.append(structure);
       host.append(ladder);
 

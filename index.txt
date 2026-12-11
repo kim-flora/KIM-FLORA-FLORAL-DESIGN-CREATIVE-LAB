@@ -294,6 +294,17 @@
               <button id="btnNormalizeRatios" class="text-xs text-[#5F6B64] hover:text-[#1A2621] underline">Chuẩn hóa tỷ lệ = 100%</button>
             </div>
           </div>
+
+          <!-- Saved Color Palettes Library right inside Floral Color Studio -->
+          <div class="panel-card p-4 space-y-3" id="inlineSavedColorsSection">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-sm font-semibold flex items-center gap-2">
+                <i data-lucide="bookmark" class="w-4 h-4 text-[#A65A42]"></i> 6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)
+              </h3>
+              <span id="inlineSavedColorCount" class="mono-num text-[11px] px-2 py-0.5 rounded-full bg-[#F7F4EF] border border-[#E4DFD5]">0 bảng màu</span>
+            </div>
+            <div id="inlineSavedColorsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
         </div>
 
         <!-- Right Column: Proportions, Math Analysis vs Aesthetic, Product Mockup -->
@@ -318,12 +329,15 @@
             <header><h3 id="colorAssessmentTitle" class="font-editorial">4. Đánh giá sắc độ &amp; ứng dụng</h3>
               <p>Mảng màu, thứ bậc thị giác và cách chỉnh thiết kế, tính theo tỷ lệ và vai trò màu ở mục 2.</p></header>
             <div id="floralDesignReport" class="floral-report" aria-live="polite"></div>
-            <div class="color-metrics-scroll" tabindex="0" role="region" aria-label="Chỉ số từng màu">
-              <table>
-                <thead><tr><th>Mã HEX</th><th>Đo từ ảnh</th><th>Tỷ lệ phối</th><th>L*</th><th>C*</th><th>Sắc độ tham chiếu</th><th>Vai trò</th></tr></thead>
-                <tbody id="colorMathTableBody"></tbody>
-              </table>
-            </div>
+            <details class="mt-3">
+              <summary class="text-xs font-medium text-[#5F6B64] cursor-pointer hover:text-[#1A2621] select-none py-1">Xem bảng thông số kỹ thuật (HEX, L*, C*)</summary>
+              <div class="color-metrics-scroll mt-2" tabindex="0" role="region" aria-label="Chỉ số từng màu">
+                <table>
+                  <thead><tr><th>Mã HEX</th><th>Đo từ ảnh</th><th>Tỷ lệ phối</th><th>L*</th><th>C*</th><th>Sắc độ tham chiếu</th><th>Vai trò</th></tr></thead>
+                  <tbody id="colorMathTableBody"></tbody>
+                </table>
+              </div>
+            </details>
           </section>
 
           <!-- Floral Product Mockup Simulator -->
@@ -357,16 +371,6 @@
             </div>
           </section>
 
-          <!-- Saved Color Palettes Library right inside Floral Color Studio -->
-          <div class="panel-card p-4 space-y-3" id="inlineSavedColorsSection">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-sm font-semibold flex items-center gap-2">
-                <i data-lucide="bookmark" class="w-4 h-4 text-[#A65A42]"></i> 6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)
-              </h3>
-              <span id="inlineSavedColorCount" class="mono-num text-[11px] px-2 py-0.5 rounded-full bg-[#F7F4EF] border border-[#E4DFD5]">0 bảng màu</span>
-            </div>
-            <div id="inlineSavedColorsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-          </div>
         </div>
       </div>
     </section>

@@ -1,15 +1,12 @@
 const reviewLabels={
-  form:'Hình dáng',
-  layout:'Bố cục',
-  ratio:'Tỷ lệ',
-  focal:'Trọng tâm',
-  balance:'Cân bằng',
-  rhythm:'Nhịp điệu',
-  flow:'Dòng chảy',
-  space:'Khoảng trống',
-  depth:'Phân tầng & Độ sâu',
-  texture:'Tương phản chất liệu & Khối',
-  anchor:'Tỷ lệ Hoa – Bình/Giấy & Điểm tụ'
+  color:'Màu sắc',
+  layout:'Bố cục'
+};
+// Tên các tiêu chí cũ, chỉ để hiển thị lại nhận xét đã lưu trước đây.
+const legacyReviewLabels={
+  form:'Hình dáng',ratio:'Tỷ lệ',focal:'Trọng tâm',balance:'Cân bằng',rhythm:'Nhịp điệu',
+  flow:'Dòng chảy',space:'Khoảng trống',depth:'Phân tầng & Độ sâu',
+  texture:'Tương phản chất liệu & Khối',anchor:'Tỷ lệ Hoa – Bình/Giấy & Điểm tụ'
 };
 const reviewDrafts=new Map();
 const generalNote=document.getElementById('compUserNotes');
@@ -73,9 +70,10 @@ reviewList.append(choices,olderReports);
 reviewFields.after(saveReview,reviewStatus);
 function renderCompDiagnosis(){
   const selected=getSelectedCriteria();
-  document.getElementById('compFormBadge').textContent=selected.length+'/'+Object.keys(reviewLabels).length+' tiêu chí';
-  reviewFields.replaceChildren(...selected.map(key=>{
-    const label=reviewNode('label',reviewLabels[key],'block text-xs font-semibold');
+  document.getElementById('compFormBadge').textContent=selected.length+' tiêu chí';
+  const legacy=Object.keys(draft.notes).filter(key=>!(key in reviewLabels)&&String(draft.notes[key]??'').trim());
+  reviewFields.replaceChildren(...[...selected,...legacy].map(key=>{
+    const label=reviewNode('label',reviewLabels[key]||((legacyReviewLabels[key]||key)+' (nhận xét cũ)'),'block text-xs font-semibold');
     const area=reviewNode('textarea','','block w-full mt-1 rounded-lg border p-2 font-normal');
     area.rows=3;area.value=draft.notes[key]||'';
     area.oninput=()=>{draft.notes[key]=area.value;rememberReviewDraft();};
@@ -148,7 +146,7 @@ async function listReviews(){
           for(const [key,text] of [...Object.entries(record.notes),['general',record.general]]){
             if(!text)continue;
             const p=reviewNode('p',text);p.style.whiteSpace='pre-wrap';
-            dialog.append(reviewNode('strong',reviewLabels[key]||'Nhận định nghiên cứu'),p);
+            dialog.append(reviewNode('strong',reviewLabels[key]||legacyReviewLabels[key]||'Nhận định nghiên cứu'),p);
           }
           dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove();};
           document.body.append(dialog);dialog.showModal();

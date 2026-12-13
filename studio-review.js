@@ -1,5 +1,5 @@
 const reviewLabels={
-  color:'Màu sắc',
+  color:'Phối màu',
   layout:'Bố cục'
 };
 // Tên các tiêu chí cũ, chỉ để hiển thị lại nhận xét đã lưu trước đây.

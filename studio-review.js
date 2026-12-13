@@ -71,9 +71,10 @@ reviewFields.after(saveReview,reviewStatus);
 function renderCompDiagnosis(){
   const selected=getSelectedCriteria();
   document.getElementById('compFormBadge').textContent=selected.length+' tiêu chí';
-  const legacy=Object.keys(draft.notes).filter(key=>!(key in reviewLabels)&&String(draft.notes[key]??'').trim());
-  reviewFields.replaceChildren(...[...selected,...legacy].map(key=>{
-    const label=reviewNode('label',reviewLabels[key]||((legacyReviewLabels[key]||key)+' (nhận xét cũ)'),'block text-xs font-semibold');
+  // Only the two current criteria are shown. Notes saved under retired
+  // criteria stay in the draft and saved records; they are just not listed.
+  reviewFields.replaceChildren(...selected.map(key=>{
+    const label=reviewNode('label',reviewLabels[key],'block text-xs font-semibold');
     const area=reviewNode('textarea','','block w-full mt-1 rounded-lg border p-2 font-normal');
     area.rows=3;area.value=draft.notes[key]||'';
     area.oninput=()=>{draft.notes[key]=area.value;rememberReviewDraft();};

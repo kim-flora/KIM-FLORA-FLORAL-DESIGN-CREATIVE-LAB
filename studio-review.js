@@ -76,7 +76,9 @@ function renderCompDiagnosis(){
   reviewFields.replaceChildren(...selected.map(key=>{
     const label=reviewNode('label',reviewLabels[key],'block text-xs font-semibold');
     const area=reviewNode('textarea','','block w-full mt-1 rounded-lg border p-2 font-normal');
-    area.rows=12;area.style.minHeight='16rem';area.value=draft.notes[key]||'';
+    area.rows=4;
+    area.placeholder=key==='color'?'Màu nào nổi bật? Cần tăng hay giảm màu nào?':'Điểm nhìn ở đâu? Cần chỉnh hướng hoa hoặc khoảng trống nào?';
+    area.style.minHeight='6rem';area.value=draft.notes[key]||'';
     area.oninput=()=>{draft.notes[key]=area.value;rememberReviewDraft();};
     label.append(area);return label;
   }));

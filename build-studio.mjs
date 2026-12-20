@@ -165,7 +165,7 @@ html=replaceRequired(html,script[0],'<script src="/studio-main.js"></script><scr
 html=replaceRequired(html,'<script src="https://cdn.tailwindcss.com/3.4.17"></script>','<link rel="stylesheet" href="/studio-layout.css">');
 html=replaceRequired(html,'https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js','/studio-icons.js')
   .replace('<p class="text-xs text-[#5F6B64]">Tách màu hoa chính xác từ ảnh thật, tùy chỉnh 2–10 màu, chia tỷ lệ 60–30–10 và mô phỏng thực tế trên sản phẩm hoa.</p>', '');
-html=html.replace('Bước 4 – Kết quả Phân tích','Bước 4 – Nhận xét của bạn').replace('Bước 4: Đọc kết quả','Bước 4: Ghi nhận xét').replace('Ẩn/Hiện Nhận xét Tự động','Ẩn/Hiện nhận xét').replace('Nhận định nghiên cứu của bạn (So sánh với máy):','Nhận định nghiên cứu của bạn:');
+html=html.replace('Bước 4 – Kết quả Phân tích','Bước 4 – Nhận xét của bạn').replace('Bước 4: Đọc kết quả','Bước 4: Ghi nhận xét').replace('Ẩn/Hiện Nhận xét Tự động','Ẩn/Hiện nhận xét').replace('Nhận định nghiên cứu của bạn (So sánh với máy):','Ghi chú khi đánh dấu');
 html=replaceRequired(html,'</head>','<link rel="stylesheet" href="/moodboard-research.css"><link rel="stylesheet" href="/studio-polish.css"></head>');
 html=polishStudioText(html);
 save('moodboard-mask.js','export '+read('flower-leaf-samples.js'));
@@ -357,16 +357,14 @@ function preserveStudioState(source){
 function polishStudioText(html){
   const edits=[
     [/\s*<!-- 5-Step Progress Bar -->\s*<div class="panel-card p-2\.5 flex flex-wrap items-center gap-1\.5 text-xs">[\s\S]*?<\/div>/,''],
-    ['>Floral Color Studio</h2>','>Phối màu hoa</h2>'],
+    ['>Floral Color Studio</h2>','>Phối màu</h2>'],
     ['>Phòng Phân Tích &amp; Nghiên Cứu Bố Cục Hoa</h2>','>Phân tích bố cục</h2>'],
     ['>Recipe &amp; Costing</h2>','>Định mức &amp; Giá thành</h2>'],
     ['>Kho Nguyên Liệu</h2>','>Kho nguyên liệu</h2>'],
     ['>Moodboard Tự Do</h2>','>Moodboard</h2>'],
-    ['1. Trích xuất màu từ ảnh thực tế','1. Lấy màu từ ảnh'],
-    ['2. Tạo &amp; Chỉnh sửa Bảng Phối (2–10 màu)','2. Bảng phối màu'],
-    ['3. Phân tích tỷ lệ phối màu','3. Tỷ lệ phối màu'],
-    ['4. Đánh giá sắc độ &amp; ứng dụng','4. Phân tích thiết kế màu'],
-    ['6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)','6. Bảng màu đã lưu'],
+    ['1. Trích xuất màu từ ảnh thực tế','Ảnh tham chiếu'],
+    ['2. Tạo &amp; Chỉnh sửa Bảng Phối (2–10 màu)','Bảng màu'],
+    ['6. Kho Bảng Màu Đã Lưu (Kèm Ảnh)','Bảng màu đã lưu'],
     ['Hỗ trợ JPG, PNG, WEBP. Click trực tiếp lên ảnh để chấm màu (Eyedropper).','JPG · PNG · WEBP'],
     ['Kéo thả ảnh hoa vào đây hoặc nhấn để tải ảnh lên','Kéo thả hoặc chọn ảnh hoa'],
     ['Bước 1 – Chọn ảnh thiết kế','Ảnh phân tích'],

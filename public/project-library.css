@@ -61,3 +61,8 @@
 }
 
 .project-data-menu:not([open]) > div { display:none; }
+#studyBar:not([hidden]) {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.7rem 1rem;background:#f5e7e2;border-radius:12px;color:#76172c;font-size:.85rem}
+#studyBar strong {font: bold 1.35rem Georgia,serif}
+#sampleStatus {margin-right:auto}
+#studyBar label {cursor:pointer}
+#studyBar label:focus-within {outline:2px solid #76172c}

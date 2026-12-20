@@ -853,6 +853,12 @@
 
     <!-- ==================== TAB 5: FREEFORM MOODBOARD ==================== -->
     <section id="tab-moodboard" class="tab-panel hidden studio-operations space-y-3">
+      <div id="studyBar" hidden>
+        <strong>Sắc Lựu</strong><span id="sampleStatus" role="status"></span>
+        <label class="project-secondary">Thay ảnh mẫu<input type="file" id="studyPhoto" accept="image/jpeg,image/png,image/webp" class="sr-only"></label>
+        <button type="button" id="saveStudy" class="project-primary">Lưu dự án mẫu</button>
+        <button type="button" id="exitStudy" class="project-secondary">Về bảng chung</button>
+      </div>
       <div class="operations-header flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="font-editorial text-2xl font-semibold text-[#1A2621]">Moodboard Tự Do</h2>
@@ -932,6 +938,7 @@
           <h2 id="projectLibraryTitle" class="font-editorial">Dự án &amp; Lưu trữ</h2>
           <p>Tìm và mở hồ sơ dự án đã lưu.</p>
         </div>
+        <button type="button" id="openStudy" class="project-secondary">Xem mẫu Sắc Lựu</button>
         <details class="project-data-menu">
           <summary>Quản lý dữ liệu</summary>
           <div>
@@ -2860,7 +2867,7 @@
     }
 
     function syncMbSelectionTools() {
-      const selectedItem=state.moodboardItems.find(item=>item.id===selectedMbId);
+      const selectedItem=boardState().moodboardItems.find(item=>item.id===selectedMbId);
       const selected=!!selectedItem;
       const tools=document.getElementById('mbSelectionTools');
       tools.classList.toggle('opacity-40',!selected);
@@ -2876,9 +2883,9 @@
     function renderMoodboard() {
       mbStage.innerHTML = '';
       const emptyGuide=document.getElementById('mbEmptyGuide');
-      if(emptyGuide)emptyGuide.classList.toggle('hidden',state.moodboardItems.length>0);
+      if(emptyGuide)emptyGuide.classList.toggle('hidden',boardState().moodboardItems.length>0);
       syncMbSelectionTools();
-      state.moodboardItems.forEach(item => {
+      boardState().moodboardItems.forEach(item => {
         const el = document.createElement('div');
         el.className = `mb-item ${item.id === selectedMbId ? 'selected' : ''}`;
         el.style.left = item.x + 'px';
@@ -2894,10 +2901,10 @@
         } else if (item.type === 'note') {
           const noteBg=item.bg||'#FEF3C7';
           el.innerHTML = `<div class="mb-drag-bar">⋮⋮ Kéo vị trí</div><textarea class="w-full h-full p-3 rounded-lg border border-black/15 shadow-md text-xs text-[#1A2621] resize-none focus:outline-none" style="background:${operationsText(noteBg)}">${operationsText(item.text)}</textarea><div class="mb-resize-handle"></div>`;
-          el.querySelector('textarea').oninput = (e) => { item.text = e.target.value; persist(); };
+          el.querySelector('textarea').oninput = (e) => { item.text = e.target.value; saveBoardEdit(); };
         } else if (item.type === 'text') {
           el.innerHTML = `<div class="mb-drag-bar">⋮⋮ Kéo vị trí</div><div contenteditable="true" class="w-full h-full font-editorial font-semibold outline-none" style="font-size:${item.fontSize || 20}px;color:${item.color || '#1A2621'}">${operationsText(item.text ?? 'Tiêu đề')}</div><div class="mb-resize-handle"></div>`;
-          el.querySelector('[contenteditable]').oninput = (e) => { item.text = e.target.innerText; persist(); };
+          el.querySelector('[contenteditable]').oninput = (e) => { item.text = e.target.innerText; saveBoardEdit(); };
         } else if (item.type === 'palette') {
           const swatches = (item.colors || []).map(c => `<div class="flex-1 h-full" style="background:${c}"></div>`).join('');
           el.innerHTML = `<div class="w-full h-full rounded-xl overflow-hidden shadow-md border border-black/10 flex flex-col bg-white"><div class="flex-1 flex">${swatches}</div><div class="px-2 py-1 text-[10px] mono-num text-[#5F6B64] truncate">${(item.colors || []).join(' · ')}</div></div><div class="mb-resize-handle"></div>`;
@@ -2920,7 +2927,7 @@
               el.style.width = item.w + 'px';
               el.style.height = item.h + 'px';
             };
-            const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); persist(); };
+            const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); saveBoardEdit(); };
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
           } else if (e.target.closest('.mb-drag-bar') || !e.target.closest('textarea,[contenteditable]') || e.altKey) {
@@ -2931,7 +2938,7 @@
               el.style.left = item.x + 'px';
               el.style.top = item.y + 'px';
             };
-            const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); persist(); };
+            const onUp = () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); saveBoardEdit(); };
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', onUp); window.addEventListener('pointercancel', onUp);
           }
@@ -2960,18 +2967,20 @@
     document.getElementById('btnMbResetView').onclick = () => { mbZoom = 1; mbPanX = 0; mbPanY = 0; updateMbTransform(); };
 
     function mbNextPosition(baseX=80,baseY=80){
-      const step=(state.moodboardItems.length%6)*26;
+      const step=(boardState().moodboardItems.length%6)*26;
       return {x:Math.max(24,Math.round((baseX-mbPanX)/mbZoom)+step),y:Math.max(24,Math.round((baseY-mbPanY)/mbZoom)+step)};
     }
     function mbAddImageFiles(files,dropX,dropY){
       const list=[...files].filter(f=>f&&f.type.startsWith('image/'));
       if(!list.length)return;
       list.forEach((f,idx)=>{
+        const owner=boardState();
         const r=new FileReader();
         r.onload=ev=>{
+          if(owner!==boardState())return;
           const pos=dropX!=null?{x:Math.round((dropX-mbPanX)/mbZoom)+idx*24,y:Math.round((dropY-mbPanY)/mbZoom)+idx*24}:mbNextPosition(120,100);
-          state.moodboardItems.push({id:'mb-'+crypto.randomUUID(),type:'image',x:pos.x,y:pos.y,w:260,h:210,rotate:0,z:state.moodboardItems.length+1,src:ev.target.result});
-          persist();renderMoodboard();
+          boardState().moodboardItems.push({id:'mb-'+crypto.randomUUID(),type:'image',x:pos.x,y:pos.y,w:260,h:210,rotate:0,z:boardState().moodboardItems.length+1,src:ev.target.result});
+          saveBoardEdit();renderMoodboard();
         };
         r.readAsDataURL(f);
       });
@@ -2979,17 +2988,17 @@
     function applyMoodboardTemplate(kind){
       if(!kind)return;
       const base=mbNextPosition(48,40);
-      const colors=state.palette.map(p=>p.hex);
-      const z0=state.moodboardItems.length+1;
+      const colors=boardState().palette.map(p=>p.hex);
+      const z0=boardState().moodboardItems.length+1;
       if(kind==='bouquet'){
-        state.moodboardItems.push(
-          {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:360,h:44,rotate:0,z:z0,text:'CONCEPT BÓ HOA · '+(state.projectName||'KIM FLORA'),fontSize:22,color:'#1A2621'},
+        boardState().moodboardItems.push(
+          {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:360,h:44,rotate:0,z:z0,text:'CONCEPT BÓ HOA · '+(boardState().projectName||'KIM FLORA'),fontSize:22,color:'#1A2621'},
           {id:'mb-'+crypto.randomUUID(),type:'palette',x:base.x,y:base.y+56,w:360,h:92,rotate:0,z:z0+1,colors},
           {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x,y:base.y+164,w:240,h:150,rotate:0,z:z0+2,bg:'#FFFBEB',text:'HOA CHÍNH & HOA PHỤ:\n- Hoa chủ đạo:\n- Hoa phụ:\n- Lá đệm:'},
           {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+258,y:base.y+164,w:240,h:150,rotate:0,z:z0+3,bg:'#EEF3EF',text:'GIẤY GÓI, RUY BĂNG & GIÁ:\n- Giấy gói / Tông màu:\n- Ruy băng:\n- Dịp tặng / Ngân sách:'}
         );
       }else if(kind==='event'){
-        state.moodboardItems.push(
+        boardState().moodboardItems.push(
           {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:420,h:44,rotate:0,z:z0,text:'CONCEPT TIỆC CƯỚI / SỰ KIỆN',fontSize:22,color:'#1A2621'},
           {id:'mb-'+crypto.randomUUID(),type:'palette',x:base.x,y:base.y+56,w:420,h:92,rotate:0,z:z0+1,colors},
           {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x,y:base.y+164,w:220,h:150,rotate:0,z:z0+2,bg:'#FFFBEB',text:'KHÔNG GIAN & ÁNH SÁNG:\n- Địa điểm:\n- Ánh sáng / Phông nền:'},
@@ -2997,19 +3006,19 @@
           {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+472,y:base.y+164,w:220,h:150,rotate:0,z:z0+4,bg:'#FFFFFF',text:'BÌNH, ĐẾ & PHỤ KIỆN:\n- Bình / Chân đế:\n- Nến / Khăn bàn:'}
         );
       }
-      persist();renderMoodboard();
+      saveBoardEdit();renderMoodboard();
       showToast('Đã tạo khung mẫu Concept! Kéo-thả hoặc dán thêm ảnh vào bảng.','success');
     }
 
     document.getElementById('btnMbAddNote').onclick = () => {
       const pos=mbNextPosition(120,120);
-      state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'note', x: pos.x, y: pos.y, w: 220, h: 140, rotate: 0, z: state.moodboardItems.length + 1, bg: '#FFFBEB', text: 'Ghi chú ý tưởng mới...' });
-      persist(); renderMoodboard();
+      boardState().moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'note', x: pos.x, y: pos.y, w: 220, h: 140, rotate: 0, z: boardState().moodboardItems.length + 1, bg: '#FFFBEB', text: 'Ghi chú ý tưởng mới...' });
+      saveBoardEdit(); renderMoodboard();
     };
     document.getElementById('btnMbAddText').onclick = () => {
       const pos=mbNextPosition(120,80);
-      state.moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'text', x: pos.x, y: pos.y, w: 300, h: 48, rotate: 0, z: state.moodboardItems.length + 1, text: 'TIÊU ĐỀ BỘ SƯU TẬP', fontSize: 22, color: '#1A2621' });
-      persist(); renderMoodboard();
+      boardState().moodboardItems.push({ id: 'mb-' + crypto.randomUUID(), type: 'text', x: pos.x, y: pos.y, w: 300, h: 48, rotate: 0, z: boardState().moodboardItems.length + 1, text: 'TIÊU ĐỀ BỘ SƯU TẬP', fontSize: 22, color: '#1A2621' });
+      saveBoardEdit(); renderMoodboard();
     };
     document.getElementById('btnMbAddImage').onclick = () => document.getElementById('mbImageInput').click();
     document.getElementById('mbImageInput').onchange = (e) => {
@@ -3024,17 +3033,17 @@
     document.getElementById('btnMbStartEvent').onclick = () => applyMoodboardTemplate('event');
     document.getElementById('btnMbStartUpload').onclick = () => document.getElementById('mbImageInput').click();
     document.getElementById('mbNoteBgSelect').onchange = (e) => {
-      const it=state.moodboardItems.find(x=>x.id===selectedMbId&&x.type==='note');
-      if(it){it.bg=e.target.value;persist();renderMoodboard();}
+      const it=boardState().moodboardItems.find(x=>x.id===selectedMbId&&x.type==='note');
+      if(it){it.bg=e.target.value;saveBoardEdit();renderMoodboard();}
     };
     document.getElementById('btnMbDuplicate').onclick = () => {
-      const it=state.moodboardItems.find(x=>x.id===selectedMbId);
+      const it=boardState().moodboardItems.find(x=>x.id===selectedMbId);
       if(!it)return;
       const copy=structuredClone(it);
       copy.id='mb-'+crypto.randomUUID();copy.x+=24;copy.y+=24;
-      copy.z=Math.max(...state.moodboardItems.map(x=>x.z||1))+1;
-      state.moodboardItems.push(copy);selectedMbId=copy.id;
-      persist();renderMoodboard();
+      copy.z=Math.max(...boardState().moodboardItems.map(x=>x.z||1))+1;
+      boardState().moodboardItems.push(copy);selectedMbId=copy.id;
+      saveBoardEdit();renderMoodboard();
     };
     mbViewport.addEventListener('dragover',e=>{e.preventDefault();});
     mbViewport.addEventListener('drop',e=>{
@@ -3051,32 +3060,32 @@
     });
 
     function importPaletteToMoodboard() {
-      state.moodboardItems.push({
+      boardState().moodboardItems.push({
         id: 'mb-' + crypto.randomUUID(),
         type: 'palette',
-        x: 100, y: 310, w: 320, h: 95, rotate: 0, z: state.moodboardItems.length + 1,
-        colors: state.palette.map(p => p.hex)
+        x: 100, y: 310, w: 320, h: 95, rotate: 0, z: boardState().moodboardItems.length + 1,
+        colors: boardState().palette.map(p => p.hex)
       });
-      persist(); renderMoodboard();
+      saveBoardEdit(); renderMoodboard();
       showToast('Đã nạp bảng màu vào Moodboard!', 'success');
     }
     document.getElementById('btnMbImportPalette').onclick = importPaletteToMoodboard;
 
     document.getElementById('btnMbBringFront').onclick = () => {
-      const it = state.moodboardItems.find(x => x.id === selectedMbId);
-      if (it) { it.z = Math.max(...state.moodboardItems.map(x => x.z || 1)) + 1; persist(); renderMoodboard(); }
+      const it = boardState().moodboardItems.find(x => x.id === selectedMbId);
+      if (it) { it.z = Math.max(...boardState().moodboardItems.map(x => x.z || 1)) + 1; saveBoardEdit(); renderMoodboard(); }
     };
     document.getElementById('btnMbSendBack').onclick = () => {
-      const it = state.moodboardItems.find(x => x.id === selectedMbId);
-      if (it) { it.z = Math.min(...state.moodboardItems.map(item=>item.z||1))-1; persist(); renderMoodboard(); }
+      const it = boardState().moodboardItems.find(x => x.id === selectedMbId);
+      if (it) { it.z = Math.min(...boardState().moodboardItems.map(item=>item.z||1))-1; saveBoardEdit(); renderMoodboard(); }
     };
     document.getElementById('btnMbRotate').onclick = () => {
-      const it = state.moodboardItems.find(x => x.id === selectedMbId);
-      if (it) { it.rotate = ((it.rotate || 0) + 15) % 360; persist(); renderMoodboard(); }
+      const it = boardState().moodboardItems.find(x => x.id === selectedMbId);
+      if (it) { it.rotate = ((it.rotate || 0) + 15) % 360; saveBoardEdit(); renderMoodboard(); }
     };
     document.getElementById('btnMbDeleteItem').onclick = () => {
-      state.moodboardItems = state.moodboardItems.filter(x => x.id !== selectedMbId);
-      selectedMbId = null; persist(); renderMoodboard();
+      boardState().moodboardItems = boardState().moodboardItems.filter(x => x.id !== selectedMbId);
+      selectedMbId = null; saveBoardEdit(); renderMoodboard();
     };
     function moodboardText(ctx,text,x,y,width,height,lineHeight){
       let drawn=0;
@@ -3095,7 +3104,7 @@
     }
     document.getElementById('btnMbExportPng').onclick = async event => {
       const button=event.currentTarget;
-      const items=structuredClone(state.moodboardItems).sort((a,b)=>(a.z||1)-(b.z||1));
+      const items=structuredClone(boardState().moodboardItems).sort((a,b)=>(a.z||1)-(b.z||1));
       if(!items.length)return showToast('Thêm nội dung vào Moodboard trước khi xuất.', 'info');
       button.disabled=true;
       try{

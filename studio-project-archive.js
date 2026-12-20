@@ -4,7 +4,82 @@
     const projectSourceFilter = projectElement('projectSourceFilter');
     let projectFormValues;
 
+    // A separate working copy keeps the shared Moodboard intact.
+    let sampleBoard=null, sampleDirty=false;
+    const boardState=()=>sampleBoard || state;
+    function saveBoardEdit(){
+      if(!sampleBoard)return persist();
+      sampleDirty=true;
+      projectElement('sampleStatus').textContent='Đã chỉnh · Chưa lưu';
+    }
+    function pomegranateStudy(){
+      const colors=['#86142C','#F5EDE0','#304C3F','#59152B','#BB3538'];
+      const palette=colors.map((hex,i)=>({hex,id:'ruby-'+i,name:['Đỏ nhung','Trắng ngà','Xanh thông','Đỏ rượu','Đỏ quả mọng'][i],ratio:[35,25,20,15,5][i],locked:false}));
+      const items=[
+        {type:'image',src:'/sac-luu.svg',x:20,y:22,w:430,h:530},
+        {type:'text',text:'KIM FLORA    /    NGHIÊN CỨU BÌNH HOA    •    01',fontSize:15,color:'#805341',x:484,y:34,w:540,h:34},
+        {type:'text',text:'Sắc Lựu',fontSize:48,color:'#78152A',x:484,y:74,w:540,h:78},
+        {type:'text',text:'Bình hoa mùa lễ hội  ·  Phác thảo từ ảnh tham chiếu',fontSize:18,color:'#344E41',x:484,y:159,w:540,h:44},
+        {type:'palette',colors,x:484,y:214,w:540,h:78},
+        {type:'note',x:484,y:316,w:262,h:126,bg:'#F4E5DD',text:'HOA & QUẢ\nHồng môn vươn cao bên trái.\nDồn thược dược đỏ bên phải.\nĐặt nửa quả lựu ở gần tâm, xen hoa ly trắng để tách mảng đỏ.'},
+        {type:'note',x:762,y:316,w:262,h:126,bg:'#E4ECE2',text:'ĐƯỜNG NÉT\nXòe lá thông theo chiều ngang.\nĐể dền đỏ rủ xuống bên trái.\nBuộc nơ lụa bên phải, thả đuôi nơ chạm mặt bàn.'},
+        {type:'note',x:484,y:464,w:540,h:88,bg:'#F0EBDD',text:'TỶ LỆ MÀU GỢI Ý  ·  Theo diện tích nhìn thấy\nĐỏ nhung 35%   /   Trắng ngà 25%   /   Xanh thông 20%\nĐỏ rượu 15%   /   Đỏ quả mọng 5%'}
+      ];
+      return {projectName:'Sắc Lựu – Bình hoa mùa lễ hội',palette,moodboardItems:items.map((v,i)=>({...v,id:'ruby-item-'+i,z:i+1,rotate:0}))};
+    }
+    function showStudy(record){
+      if(sampleDirty&&!confirm('Bỏ các thay đổi chưa lưu trên bảng mẫu?'))return;
+      sampleBoard=record===null?null:record?structuredClone(record.studyBoard):pomegranateStudy();
+      sampleDirty=false;
+      selectedMbId=null;
+      const bar=projectElement('studyBar');
+      bar.hidden=!sampleBoard;
+      projectElement('sampleStatus').textContent=record?'Đã mở phiên bản':'Bản mẫu riêng';
+      document.querySelector('[data-tab="moodboard"]').click();
+      mbZoom=sampleBoard?Math.min(1,mbViewport.clientWidth/1050):1;
+      mbPanX=mbPanY=0;
+      updateMbTransform();
+      if(!sampleBoard&&location.hash==='#sac-luu')history.replaceState(null,'','#moodboard');
+    }
+    function saveStudy(){
+      const board=structuredClone(sampleBoard);
+      const record={id:'prj-'+crypto.randomUUID(),name:board.projectName,client:'Mẫu thiết kế · Lễ hội',
+        updatedAt:new Date().toLocaleString('vi-VN'),palette:board.palette,studyBoard:board,
+        brief:board.moodboardItems.filter(i=>i.type==='note').map(i=>i.text).join('\n')};
+      const next={...state,savedProjects:[record,...state.savedProjects]};
+      try{safeSave(next);}catch{return;}
+      state=next;
+      sampleDirty=false;
+      projectElement('sampleStatus').textContent='Đã lưu trong Dự án';
+      renderProjectList();
+      showToast('Đã lưu Sắc Lựu cùng Moodboard riêng.','success');
+    }
+    projectElement('openStudy').onclick=()=>showStudy();
+    projectElement('saveStudy').onclick=saveStudy;
+    projectElement('exitStudy').onclick=()=>showStudy(null);
+    projectElement('studyPhoto').onchange=async event=>{
+      const file=event.target.files[0], board=sampleBoard;
+      event.target.value='';
+      if(!file||!board)return;
+      try{
+        const bitmap=await createImageBitmap(file);
+        const scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+        canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+        bitmap.close();
+        if(board!==sampleBoard)return;
+        let target=board.moodboardItems.find(i=>i.id==='ruby-item-0');
+        if(!target){target=pomegranateStudy().moodboardItems[0];board.moodboardItems.push(target);}
+        target.src=canvas.toDataURL('image/jpeg',.88);
+        saveBoardEdit();renderMoodboard();
+      }catch{showToast('Không đọc được ảnh. Hãy chọn JPG hoặc PNG.','error');}
+    };
+    const openStudyLink=()=>{if(location.hash==='#sac-luu' && gate.hidden && !sampleBoard)showStudy();};
+    window.addEventListener('studio:ready',()=>queueMicrotask(openStudyLink));
+    window.addEventListener('hashchange',openStudyLink);
     function saveFullProject() {
+      if(sampleBoard && !projectElement('tab-moodboard').classList.contains('hidden'))return saveStudy();
       const previous = state;
       const name = projectElement('projNameInput').value.trim() || 'Dự án Kim Flora';
       const client = projectElement('projClientInput').value.trim();
@@ -75,6 +150,7 @@
 
     function openSavedProject(project) {
       const {record} = project;
+      if(sampleBoard){showStudy(null);if(sampleBoard)return;document.querySelector('[data-tab="projects"]').click();}
       state.projectName = project.name;
       state.projectClient = project.client ?? '';
       state.projectBrief = project.note ?? '';
@@ -148,7 +224,7 @@
           const open = projectNode('button', 'Mở dự án', 'project-primary');
           open.type = 'button';
           open.setAttribute('aria-label', 'Mở dự án ' + project.name);
-          open.onclick = () => openSavedProject(project);
+          open.onclick = () => project.record.studyBoard ? showStudy(project.record) : openSavedProject(project);
           actions.append(open);
         }
         row.append(content, actions);

@@ -115,24 +115,8 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
   #tab-composition > .grid > div:first-child > #compSavedReviews { order:2; margin:0 }
   #tab-composition > .grid > div { min-width:0 }
 }
-
-
-.palette-workspace {
-  display:grid; grid-template-columns:minmax(0, 46fr) minmax(0, 54fr);
-  align-items:start; gap:1.25rem; padding:clamp(.8rem,1.5vw,1.5rem);
-}
-.palette-workspace .palette-tools > .panel-card,
-.palette-workspace .floral-proof {
-  padding:0; border:0; background:transparent; box-shadow:none; border-radius:0;
-}
-.palette-tools > .panel-card + .panel-card { margin-top:1rem; border-top:1px solid #e4dfd5; padding-top:1rem }
-.palette-workspace .floral-proof { position:sticky; top:7rem }
-.palette-workspace #floralProofTitle { font-weight:600; font-family:inherit; font-size:.9rem }
-.palette-workspace #colorDropZone { min-height:9rem }
-.palette-workspace #colorImageViewport { max-height:36vh }
-.palette-workspace #swatchList { max-height:none; overflow:visible }
-@media(max-width:1023px){
-  .palette-workspace { grid-template-columns:minmax(0,1fr) }
-  .palette-workspace .floral-proof { position:static; border-top:1px solid #e4dfd5; padding-top:1rem }
-  .palette-workspace #swatchList { max-height:40vh; overflow-y:auto }
-}
+.color-summary-roles { display:flex;flex-wrap:wrap;gap:.4rem .8rem;margin:.65rem 0;font-size:.84rem }
+.color-summary-roles span { display:inline-flex;align-items:center;gap:.25rem }
+.color-summary-roles [data-status=low],.color-summary-roles [data-status=high] { color:#8c4028 }
+#floralDesignReport .floral-report-fixes li { flex-wrap:wrap }
+#floralDesignReport .floral-report-fixes li > div { flex:1 1 14rem }

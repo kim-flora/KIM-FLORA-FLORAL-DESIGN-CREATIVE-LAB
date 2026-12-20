@@ -239,6 +239,26 @@
 
     function renderColorAnalysisAndMockup() {
       refreshSwatchRoles();
+      const result=currentColorAssessment();
+      const {measured,entries,scope,difference}=result;
+      assessmentNode('imageProportionScope').textContent=scope
+        ? measurementScopeText(scope)+' · Ước tính theo điểm ảnh'
+        :'Chưa có số đo xác nhận. Hãy tách lại màu.';
+      document.querySelector('[data-ratio="image"]').disabled=!entries.some(entry=>entry.imagePercent>0);
+      drawColorTrack('imageProportionBar','imageProportionLegend',measured);
+      renderFloralDesignReport(result);
+      const table=assessmentNode('colorMathTableBody');
+      table.replaceChildren();
+      for(const entry of entries){
+        const row=assessmentElement('tr');
+        for(const value of [entry.hex,assessmentPercent(entry.imagePercent),assessmentPercent(entry.ratio),
+          assessmentNumber(entry.lab.L),assessmentNumber(entry.lab.C),entry.academy.tone+' · '+entry.academy.character,entry.role])row.append(assessmentElement('td',value));
+        const chip=assessmentElement('i');
+        chip.className='color-analysis-chip';
+        chip.style.backgroundColor=entry.hex;
+        row.firstChild.prepend(chip);
+        table.append(row);
+      }
       renderFloralMockup();
     }
 

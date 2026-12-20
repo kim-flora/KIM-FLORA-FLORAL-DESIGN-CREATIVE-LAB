@@ -1,5 +1,5 @@
     // Floral design report: color masses, visual hierarchy, value/temperature structure
-    // and concrete color corrections, built on the role allocation of each swatch.
+    // and style suggestions, built on the role allocation of each swatch.
     const hierarchyTargets={
       main:[45,65,'Mảng chính phải áp đảo để mắt nhận ra tông của tác phẩm ngay lần nhìn đầu.'],
       secondary:[20,35,'Mảng phụ đỡ cho mảng chính, đủ để tạo lớp nhưng không giành quyền dẫn dắt.'],
@@ -10,33 +10,12 @@
       ribbon:[0,10,'Phụ kiện chỉ nhắc lại màu, không mở thêm điểm nhìn mới.']
     };
     const hierarchyRank={accent:1,main:2,secondary:3,bridge:4,ribbon:4,foliage:5,wrap:5};
-    const focalPlacement={
-      bouquet:'ngay trên điểm buộc, lệch nhẹ khỏi tâm bó, hơi thấp so với đỉnh',
-      vase:'gần miệng bình, khoảng 1/3 chiều cao từ miệng bình, lệch khỏi trục giữa',
-      box:'góc 1/3 của mặt hộp/giỏ, nơi người nhận nhìn vào đầu tiên khi mở',
-      home:'ở tầm mắt người đứng hoặc ngồi, hướng về lối đi chính của căn phòng',
-      event:'ở trục nhìn của khách: sân khấu, bàn chính hoặc cổng vào'
-    };
-
-    function labToHexColor(L,a,b){
-      const fy=(L+16)/116, fx=fy+a/500, fz=fy-b/200;
-      const inv=t=>t**3>0.008856?t**3:(t-16/116)/7.787;
-      const x=inv(fx)*0.95047, y=inv(fy), z=inv(fz)*1.08883;
-      const lin=[3.2404542*x-1.5371385*y-0.4985314*z,-0.9692660*x+1.8760108*y+0.0415560*z,0.0556434*x-0.2040259*y+1.0572252*z];
-      const [r,g,bl]=lin.map(c=>Math.round(255*clamp(c<=0.0031308?12.92*c:1.055*c**(1/2.4)-0.055,0,1)));
-      return rgbToHex(r,g,bl).toUpperCase();
-    }
-    // Lab with the same hue angle but a new lightness and chroma.
-    function hierarchyShift(lab,L,C){
-      const angle=Math.atan2(lab.b,lab.a), chroma=lab.C>0.5?C:0;
-      return labToHexColor(clamp(L,8,96),chroma*Math.cos(angle),chroma*Math.sin(angle));
-    }
     const hierarchyPercent=value=>Math.round(value)+'%';
 
     function floralHierarchyReport(result){
       const entries=result.entries.filter(entry=>entry.ratio>0);
       const type=currentColorDesignType();
-      if(!entries.length)return {entries:[],groups:[],ladder:[],values:null,issues:[],fixes:[],placement:[],score:null,type};
+      if(!entries.length)return {entries:[],groups:[],ladder:[],values:null,issues:[],score:null,type};
       const share=entry=>entry.ratio;
       const ground={L:0,a:0,b:0};
       for(const entry of entries)for(const key of ['L','a','b'])ground[key]+=entry.lab[key]*share(entry)/100;
@@ -66,7 +45,7 @@
       const main=group('main'),secondary=group('secondary'),accent=group('accent'),bridge=group('bridge'),foliage=group('foliage');
 
       const ladder=[...entries].sort((a,b)=>b.pull-a.pull);
-      const issues=[], fixes=[];
+      const issues=[];
       const issue=(level,title,text)=>issues.push({level,title,text});
       const swatchOf=entry=>state.palette.find(swatch=>swatch.hex===entry.hex&&!swatch.locked);
 
@@ -131,106 +110,11 @@
         issue('info','Sắc ấm và lạnh đang cân bằng',
           'Ấm '+hierarchyPercent(values.warm)+' · lạnh '+hierarchyPercent(values.cool)+'. Đặt nhóm màu ấm ở phía trước/tâm và nhóm màu lạnh lùi ra rìa sẽ tạo chiều sâu tự nhiên.');
 
-      // 4. Corrections with one-click edits
-      if(main&&(main.status==='low'||(secondary&&main.total<secondary.total*1.3)))
-        fixes.push({title:'Đưa tỷ lệ về thứ bậc chuẩn',text:'Chủ đạo ~55%, phụ ~25%, nhấn ~7%, phần còn lại chia cho liên kết, lá và vật liệu nền theo tỷ lệ hiện có.',
-          action:'Áp dụng tỷ lệ',run:()=>applyHierarchyRatios()});
-      if(accent&&main&&accent.pull<main.pull+5){
-        const target=[...accent.members].sort((a,b)=>b.pull-a.pull)[0], swatch=swatchOf(target);
-        const hex=hierarchyShift(target.lab,Math.min(target.lab.L,main.L-25),Math.min(90,Math.max(target.lab.C*1.3,main.C+20)));
-        fixes.push({title:'Làm màu nhấn đậm và sâu hơn',text:target.hex+' → '+hex+': giảm độ sáng, tăng độ rực, giữ nguyên sắc. Màu nhấn tối và rực nổi bật trên nền hoa chính sáng hơn.',
-          from:target.hex,to:hex,action:swatch?'Đổi màu':'',run:swatch?()=>replaceHierarchyColor(swatch,hex):null});
-      }
-      const competitor=ladder.find(entry=>entry!==ladder.find(item=>item.roleKey===expectedFirst)&&
-        (entry.roleKey==='secondary'||hierarchyRank[entry.roleKey]>=4)&&first&&first.pull-entry.pull<=8);
-      if(competitor){
-        const anchor=main??first;
-        const hex=hierarchyShift(competitor.lab,competitor.lab.L+(anchor.L-competitor.lab.L)*.35,competitor.lab.C*.6);
-        const swatch=swatchOf(competitor);
-        fixes.push({title:'Làm dịu màu đang tranh tiêu điểm',text:competitor.hex+' → '+hex+': giảm độ rực khoảng 40% và kéo độ sáng về gần màu chủ đạo để màu lùi lại một cấp.',
-          from:competitor.hex,to:hex,action:swatch?'Đổi màu':'',run:swatch?()=>replaceHierarchyColor(swatch,hex):null});
-      }
-      if(main&&secondary&&!bridge){
-        const a=main.members[0].lab,b=secondary.members[0].lab;
-        if(Math.hypot(a.L-b.L,a.a-b.a,a.b-b.b)>40){
-          const mid={L:(a.L+b.L)/2,a:(a.a+b.a)/2*.7,b:(a.b+b.b)/2*.7};
-          const hex=labToHexColor(mid.L,mid.a,mid.b);
-          fixes.push({title:'Thêm màu liên kết',text:'Chủ đạo và phụ cách nhau khá xa. '+hex+' nằm giữa hai màu (giảm nhẹ độ rực), đặt ở ranh giới hai mảng để chuyển sắc mềm.',
-            to:hex,action:state.palette.length<10?'Thêm màu':'',run:state.palette.length<10?()=>addHierarchyBridge(hex):null});
-        }
-      }
-      if(foliage&&main&&foliage.total>main.total)
-        fixes.push({title:'Giảm lá, tăng hoa chính',text:'Đưa lá & cành về khoảng 20–25% và chuyển phần dư cho mảng chính.',
-          action:'Áp dụng',run:()=>applyHierarchyRatios()});
-      if(valueSpan<25&&main){
-        const hex=hierarchyShift(main.members[0].lab,Math.max(15,main.L-35),main.C);
-        fixes.push({title:'Bổ sung tông tối cùng họ màu chủ đạo',text:hex+' cùng sắc với màu chủ đạo nhưng tối hơn ~35 L*; dùng ở lõi và phần thấp để tạo chiều sâu.',
-          to:hex,action:state.palette.length<10?'Thêm màu':'',run:state.palette.length<10?()=>addHierarchyBridge(hex,'accent'):null});
-      }
-
-      // Placement guidance from the allocation
-      const list=members=>members.map(entry=>entry.hex).join(', ');
-      const styleSummary=isMoody?'Trầm cổ điển (Moody) — ưu tiên độ sâu, chuyển sắc êm giữa các cụm hoa.':isAiry?'Sáng nhẹ (Airy/Pastel) — ưu tiên độ thoáng, rìa nhẹ bay.':valueSpan<22?'Chuyển sắc êm (Tương đồng) — ăn điểm ở chất liệu hoa và chuyển độ mượt.':'Tương phản rõ — phân tách rành mạch cụm chính, cụm phụ và điểm nhấn.';
-      const placement=[['Phong cách gợi ý',styleSummary]];
-      if(accent)placement.push(['Tiêu điểm',list(accent.members)+' đặt '+focalPlacement[type]+'. Lặp lại 2–3 điểm nhỏ theo tam giác lệch để dẫn mắt quay về tiêu điểm.']);
-      if(main)placement.push(['Mảng chính',list(main.members)+' gom thành cụm lớn quanh tiêu điểm và thân tác phẩm; không rải đều từng bông.']);
-      if(secondary)placement.push(['Mảng phụ',list(secondary.members)+' xếp theo nhóm lẻ (3, 5) đan vào mảng chính, theo đường chéo để tạo nhịp.']);
-      if(bridge)placement.push(['Chuyển tiếp',list(bridge.members)+' đặt ngay ranh giới giữa mảng chính và mảng phụ.']);
-      if(foliage)placement.push(['Nền lá',list(foliage.members)+': lá đậm ở thấp và bên trong, lá sáng ở rìa ngoài để tạo độ sâu.']);
-      const darkest=[...entries].sort((a,b)=>a.lab.L-b.lab.L)[0], lightest=[...entries].sort((a,b)=>b.lab.L-a.lab.L)[0];
-      placement.push(['Trọng lượng',darkest.hex+' (tối nhất) nặng thị giác: đặt thấp và gần tâm. '+lightest.hex+' (sáng nhất) nhẹ: đặt cao và ra rìa để tác phẩm đứng vững.']);
-
       const rankOrder={alert:0,warn:1,info:2};
       issues.sort((a,b)=>rankOrder[a.level]-rankOrder[b.level]);
       const topIssues=issues.slice(0,3);
       const penalty=topIssues.reduce((sum,item)=>sum+(item.level==='alert'?16:item.level==='warn'?10:0),0);
-      return {entries,groups,ladder,values,valueSpan,issues:topIssues,fixes,placement,score:Math.max(0,100-penalty),type};
-    }
-
-    function applyHierarchyRatios(){
-      const roles=resolvedColorRoles();
-      const groups=new Map();
-      for(const swatch of state.palette){
-        const role=roles.get(swatch)?.role||'secondary';
-        groups.set(role,[...(groups.get(role)??[]),swatch]);
-      }
-      const sum=list=>list.reduce((total,swatch)=>total+(Number(swatch.ratio)||0),0);
-      const core={main:55,secondary:25,accent:7};
-      // Supporting roles keep their current share within expert limits; the flower core gets the rest.
-      const limits={foliage:[10,20],bridge:[5,10],wrap:[0,15],ribbon:[0,5]};
-      const shares=new Map();
-      for(const [role,list] of groups){
-        if(Object.hasOwn(core,role))continue;
-        const [low,high]=limits[role]??[0,10];
-        shares.set(role,clamp(sum(list),low,high));
-      }
-      const support=[...shares.values()].reduce((a,b)=>a+b,0);
-      const present=Object.keys(core).filter(role=>groups.has(role));
-      const coreWeight=present.reduce((total,role)=>total+core[role],0);
-      for(const role of present)shares.set(role,(100-support)*core[role]/coreWeight);
-      for(const [role,list] of groups){
-        const total=sum(list);
-        for(const swatch of list)swatch.ratio=shares.get(role)*(total?(Number(swatch.ratio)||0)/total:1/list.length);
-      }
-      state.palette.forEach(swatch=>swatch.ratio=Math.round(swatch.ratio));
-      normalizeRatios();
-      renderColorStudio();
-      persist();
-      showToast('Đã đưa tỷ lệ về thứ bậc chủ đạo – phụ – nhấn.','success');
-    }
-    function replaceHierarchyColor(swatch,hex){
-      swatch.hex=hex;
-      renderColorStudio();
-      persist();
-      showToast('Đã đổi màu thành '+hex+'.','success');
-    }
-    function addHierarchyBridge(hex,role='bridge'){
-      if(state.palette.length>=10)return showToast('Tối đa 10 màu trong bảng phối.','error');
-      state.palette.push({id:crypto.randomUUID(),hex,ratio:8,imgArea:0,locked:false,name:studioColorName(hex),colorRole:role});
-      normalizeRatios();
-      renderColorStudio();
-      persist();
-      showToast('Đã thêm '+hex+' làm '+colorRoleLabel(role).toLowerCase()+'.','success');
+      return {entries,groups,ladder,values,valueSpan,issues:topIssues,score:Math.max(0,100-penalty),type};
     }
 
     function hierarchyChip(hex){
@@ -264,7 +148,7 @@
       head.append(score,assessmentElement('span',verdict+' · '+(alerts?alerts+' gợi ý điều chỉnh':'tỷ lệ hợp lý')+' · '+colorDesignTypes[report.type][0]));
       host.append(head);
 
-      const summary=hierarchySection('Cân bằng màu và gợi ý điều chỉnh');
+      const summary=hierarchySection('Tỷ lệ, điểm hút mắt và phong cách');
       host.append(summary);
       const bar=assessmentElement('div');
       bar.className='color-stack';
@@ -278,21 +162,25 @@
       const roles=assessmentElement('div');
       roles.className='color-summary-roles';
       for(const group of report.groups){
-        const label=assessmentElement('span');
-        label.dataset.status=group.status;
-        group.members.forEach(entry=>label.append(hierarchyChip(entry.hex)));
-        const status=group.status==='ok'?'':group.status==='low'?' · thấp':' · cao';
-        label.append(group.label+' '+hierarchyPercent(group.total)+status);
-        label.title='Khoảng tham khảo '+group.low+'–'+group.high+'%';
-        roles.append(label);
+        const row=assessmentElement('div');
+        const name=assessmentElement('strong');
+        group.members.forEach(entry=>name.append(hierarchyChip(entry.hex)));
+        name.append(group.label);
+        const status=group.status==='ok'?'Đạt':group.status==='low'?'Thấp':'Cao';
+        const amount=assessmentElement('span',hierarchyPercent(group.total)+' · '+status);
+        amount.dataset.status=group.status;
+        row.append(name,amount,assessmentElement('small','Tham khảo '+group.low+'–'+group.high+'%'));
+        roles.append(row);
       }
       summary.append(bar,roles);
-      const focus=report.ladder[0];
-      if(focus){
-        const line=assessmentElement('p','Điểm hút mắt dự kiến: ');
-        line.append(hierarchyChip(focus.hex),focus.hex+' · '+(colorRoleLabel(focus.roleKey)||'Chưa phân vai'));
-        summary.append(line);
-      }
+      const focus=assessmentElement('p','Thu hút ánh nhìn trước: ');
+      report.ladder.slice(0,3).forEach((entry,i)=>{
+        if(i)focus.append(' → ');
+        focus.append(hierarchyChip(entry.hex),entry.hex+' ('+(colorRoleLabel(entry.roleKey)||'Khác')+')');
+      });
+      const v=report.values;
+      const tone=v.dark>=55?'Thiên tối':v.light>=55?'Thiên sáng':'Cân bằng sáng tối';
+      summary.append(focus,assessmentElement('p',tone+' · Ấm '+hierarchyPercent(v.warm)+' · Lạnh '+hierarchyPercent(v.cool)+' · Trung tính '+hierarchyPercent(v.neutral)));
       if(report.issues.length){
         const list=assessmentElement('ul');
         list.className='floral-report-issues';
@@ -306,35 +194,6 @@
       }else summary.append(assessmentElement('p','Mảng màu, tiêu điểm và cấu trúc sáng – tối đều đạt. Giữ nguyên tỷ lệ khi chọn hoa thật.'));
 
 
-      // Corrections
-      if(report.fixes.length){
-        const list=assessmentElement('ul');
-        list.className='floral-report-fixes';
-        for(const fix of report.fixes){
-          const li=assessmentElement('li');
-          const body=assessmentElement('div');
-          const title=assessmentElement('strong',fix.title);
-          if(fix.from)title.prepend(hierarchyChip(fix.from));
-          if(fix.to)title.prepend(hierarchyChip(fix.to));
-          body.append(title,assessmentElement('span',fix.text));
-          li.append(body);
-          if(fix.action&&fix.run){
-            const button=assessmentElement('button',fix.action);
-            button.type='button';
-            button.onclick=fix.run;
-            li.append(button);
-          }
-          list.append(li);
-        }
-        summary.append(list);
-      }
-
-      const place=hierarchySection('Bố trí màu trên tác phẩm');
-      const list=assessmentElement('dl');
-      list.className='floral-report-placement';
-      for(const [title,text] of report.placement)list.append(assessmentElement('dt',title),assessmentElement('dd',text));
-      place.append(list);
-      host.append(place);
     }
 
     function floralReportHtml(result){
@@ -342,10 +201,7 @@
       if(!report.entries.length)return '';
       const esc=escapeColorReportText;
       return '<h2>Phân tích thiết kế màu · '+esc(colorDesignTypes[report.type][0])+' · '+report.score+'/100</h2>'+
-        '<h3>Cấu trúc mảng màu</h3><ul>'+report.groups.map(group=>'<li>'+esc(group.label+': '+group.members.map(e=>e.hex).join(', ')+' · '+
-          Math.round(group.total)+'% (chuẩn '+group.low+'–'+group.high+'%)')+'</li>').join('')+'</ul>'+
-        '<h3>Thứ bậc thị giác</h3><ol>'+report.ladder.map(entry=>'<li>'+esc(entry.hex+' · '+(colorRoleLabel(entry.roleKey)||'—')+' · sức hút '+entry.pull)+'</li>').join('')+'</ol>'+
-        '<h3>Kiểm soát thứ bậc</h3><ul>'+report.issues.map(item=>'<li><strong>'+esc(item.title)+'</strong> — '+esc(item.text)+'</li>').join('')+'</ul>'+
-        (report.fixes.length?'<h3>Chỉnh sửa qua màu sắc</h3><ul>'+report.fixes.map(fix=>'<li><strong>'+esc(fix.title)+'</strong> — '+esc(fix.text)+'</li>').join('')+'</ul>':'')+
-        '<h3>Bố trí màu</h3><ul>'+report.placement.map(([title,text])=>'<li><strong>'+esc(title)+'</strong>: '+esc(text)+'</li>').join('')+'</ul>';
+        '<p>'+report.groups.map(g=>esc(g.label+' '+hierarchyPercent(g.total))).join(' · ')+'</p>'+
+        '<p>Thu hút ánh nhìn trước: '+report.ladder.slice(0,3).map(e=>esc(e.hex)).join(' → ')+'</p>'+
+        '<ul>'+report.issues.map(item=>'<li><strong>'+esc(item.title)+'</strong> — '+esc(item.text)+'</li>').join('')+'</ul>';
     }

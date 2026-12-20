@@ -348,7 +348,7 @@
 
           <section class="color-assessment panel-card" aria-labelledby="colorAssessmentTitle">
             <header><h3 id="colorAssessmentTitle" class="font-editorial">4. Đánh giá sắc độ &amp; ứng dụng</h3>
-              <p>Mảng màu, thứ bậc thị giác và cách chỉnh thiết kế, tính theo tỷ lệ và vai trò màu ở mục 2.</p></header>
+              <p>Đánh giá theo tỷ lệ và vai trò từng màu trong bảng phối.</p></header>
             <div id="floralDesignReport" class="floral-report" aria-live="polite"></div>
             <details class="mt-3">
               <summary class="text-xs font-medium text-[#5F6B64] cursor-pointer hover:text-[#1A2621] select-none py-1">Xem bảng thông số kỹ thuật (HEX, L*, C*)</summary>

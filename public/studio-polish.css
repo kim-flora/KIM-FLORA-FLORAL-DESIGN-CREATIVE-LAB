@@ -115,8 +115,11 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
   #tab-composition > .grid > div:first-child > #compSavedReviews { order:2; margin:0 }
   #tab-composition > .grid > div { min-width:0 }
 }
-.color-summary-roles { display:flex;flex-wrap:wrap;gap:.4rem .8rem;margin:.65rem 0;font-size:.84rem }
-.color-summary-roles span { display:inline-flex;align-items:center;gap:.25rem }
+.color-summary-roles { margin:.6rem 0; font-size:.85rem }
+.color-summary-roles > div { display:grid; grid-template-columns:1.5fr 1fr 1.2fr; gap:.35rem; align-items:center; padding:.4rem 0; border-bottom:1px solid #e4dfd5 }
+.color-summary-roles small { color:#526058; font-size:.8rem }
 .color-summary-roles [data-status=low],.color-summary-roles [data-status=high] { color:#8c4028 }
-#floralDesignReport .floral-report-fixes li { flex-wrap:wrap }
-#floralDesignReport .floral-report-fixes li > div { flex:1 1 14rem }
+@media(max-width:600px){
+  .color-summary-roles > div { grid-template-columns:1fr auto }
+  .color-summary-roles small { grid-column:1/-1 }
+}

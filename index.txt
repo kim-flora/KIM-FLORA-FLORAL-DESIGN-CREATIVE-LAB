@@ -605,7 +605,7 @@
                 </select>
               </div>
               <div>
-                <label class="text-[11px] font-medium text-[#5F6B64]">Ngân sách mục tiêu (₫)</label>
+                <label class="text-[11px] font-medium text-[#5F6B64]">Ngân sách sau giảm / SP (₫)</label>
                 <input type="number" id="recipeBudgetInput" step="50000" value="1800000" class="mono-num w-full mt-1 px-2 py-1.5 text-xs border border-[#E4DFD5] rounded-lg bg-[#F7F4EF]" />
               </div>
               <div>
@@ -617,9 +617,10 @@
             <!-- Live Stem Count & Group Proportion Bar (Hoa chính / Hoa phụ / Lá / Vật liệu) -->
             <div class="p-3 rounded-xl bg-[#F7F4EF] border border-[#E4DFD5] space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span>Tổng số lượng sử dụng: <strong id="recipeTotalStemsLabel" class="mono-num text-[#1A2621]">0</strong> <span id="recipeStemTargetHint" class="text-[11px] text-[#5F6B64]"></span></span>
+                <span>Định mức cho 1 sản phẩm: <strong id="recipeTotalStemsLabel" class="mono-num text-[#1A2621]">0</strong> <span id="recipeStemTargetHint" class="text-[11px] text-[#5F6B64]"></span></span>
                 <span id="recipeBudgetStatus" class="text-[11px] font-semibold"></span>
               </div>
+              <div class="text-xs font-medium">Tỷ trọng chi phí nguyên liệu theo nhóm</div>
               <div id="recipeGroupRatioBar" class="h-3.5 w-full rounded-full overflow-hidden flex bg-white border border-[#E4DFD5]"></div>
               <div id="recipeGroupRatioLegend" class="flex flex-wrap gap-3 text-[11px] text-[#5F6B64]"></div>
             </div>
@@ -715,7 +716,7 @@
 
             <div class="p-3.5 rounded-xl bg-[#1A2621] text-white space-y-1.5">
               <div class="flex justify-between items-center text-xs text-white/75">
-                <span>Giá bán đề xuất (1 SP):</span>
+                <span>Giá niêm yết (1 SP):</span>
                 <span id="costMarkupInfo" class="mono-num"></span>
               </div>
               <div id="costSuggestedPrice" class="mono-num text-2xl font-bold tracking-tight">0 ₫</div>
@@ -728,7 +729,7 @@
                 <span class="text-white/75">Tổng đơn (<span id="costBatchCountLabel">1</span> SP):</span>
                 <strong id="costTotalOrderRevenue" class="mono-num">0 ₫</strong>
               </div>
-              <button type="button" id="btnCopyCustomerQuote" class="w-full mt-1.5 py-1.5 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium transition">Copy báo giá gửi khách (làm tròn 10.000 ₫)</button>
+              <button type="button" id="btnCopyCustomerQuote" class="w-full mt-1.5 py-1.5 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-medium transition">Sao chép báo giá sau giảm</button>
             </div>
           </div>
 
@@ -2713,23 +2714,24 @@
       const waste = matCostPerUnit * clamp(Number(r.wastePct)||0,0,50) / 100;
       const cogs = matCostPerUnit + labor + waste + Math.max(0,Number(r.overheadFixed)||0);
       const pricing = priceFromCost(cogs, r);
-      const suggestedPrice = pricing.ok ? pricing.list : NaN;   // listed price the customer sees
-      const netProfit = pricing.ok ? pricing.net : NaN;
+      const suggestedPrice = pricing.ok ? pricing.listRounded : NaN;   // listed price the customer sees
+      const payable = pricing.ok ? Math.round(suggestedPrice * (1 - pricing.d)) : NaN;
+      const netProfit = pricing.ok ? payable * (1 - pricing.f) - cogs : NaN;
 
       document.getElementById('costMaterials').textContent = formatVND(matCostPerUnit);
       document.getElementById('costTotalCogs').textContent = formatVND(cogs);
       document.getElementById('costSuggestedPrice').textContent = formatVND(suggestedPrice);
       document.getElementById('costNetProfit').textContent = formatVND(netProfit);
       document.getElementById('costBatchCountLabel').textContent = r.batchQty;
-      document.getElementById('costTotalOrderRevenue').textContent = formatVND(suggestedPrice * plannedBatch());
-      document.getElementById('costTotalOrderRevenue').dataset.quote = missing.length || !r.items.length || !pricing.ok ? '' : String(Math.round(suggestedPrice * plannedBatch()));
+      document.getElementById('costTotalOrderRevenue').textContent = formatVND(payable * plannedBatch());
+      document.getElementById('costTotalOrderRevenue').dataset.quote = missing.length || !r.items.length || !pricing.ok ? '' : String(payable);
       document.getElementById('costMarkupInfo').textContent = `Biên LN ${r.marginPct}%`+(pricing.f?` · phí ${+(pricing.f*100).toFixed(2)}%`:'')+(pricing.d?` · giảm ${+(pricing.d*100).toFixed(2)}%`:'');
       const vnd2 = n => n.toLocaleString('vi-VN',{minimumFractionDigits:0,maximumFractionDigits:2})+' ₫';
       document.getElementById('costPriceDetail').innerHTML = !pricing.ok
         ? `<span class="text-red-300">⚠ ${pricing.error}</span>`
         : [laborMin>0?`Nhân công ${laborMin} phút × ${formatVND(laborRate)}/giờ = ${formatVND(labor)}`:'',
            `Giá hòa vốn (sau phí kênh): ${formatVND(pricing.breakEven)}`,
-           pricing.d?`Khách trả sau giảm: ${vnd2(pricing.after)}`:`Chưa làm tròn: ${vnd2(pricing.list)}`,
+           pricing.d?`Khách trả sau giảm: ${formatVND(payable)}`:`Chưa làm tròn: ${vnd2(pricing.list)}`,
            pricing.d?`Niêm yết chưa làm tròn: ${vnd2(pricing.list)} · làm tròn lên: ${formatVND(pricing.listRounded)}`:`Làm tròn lên 1.000 ₫: ${formatVND(pricing.listRounded)}`,
            `Markup tương đương trên giá vốn: ${(pricing.markup*100).toFixed(1)}%`,
            pricing.maxDiscount>0?`Giảm thêm tối đa trước khi lỗ: ${(pricing.maxDiscount*100).toFixed(1)}% giá niêm yết`:''].filter(Boolean).map(x=>`<div>${x}</div>`).join('');
@@ -2743,7 +2745,7 @@
       } else {
         document.getElementById('recipePhotoPreviewBox').classList.add('hidden');
       }
-      updateRecipeProportionsAndBudget(cogs, suggestedPrice);
+      updateRecipeProportionsAndBudget(cogs, payable);
       renderSavedRecipesList();
       refreshTechnicalDrawing();
       if(!pricing.ok&&!missing.length)for(const id of ['costSuggestedPrice','costNetProfit','costTotalOrderRevenue'])document.getElementById(id).textContent='—';
@@ -2772,8 +2774,7 @@
       if (!quoteStr) return showToast('Chưa đủ dữ liệu để tạo báo giá.', 'info');
       const r = state.recipe;
       const qty = Math.max(1, Number(r.batchQty) || 1);
-      const unitRaw = Number(quoteStr) / qty;
-      const unitRound = Math.ceil(unitRaw / 10000) * 10000;
+      const unitRound = Number(quoteStr);
       const totalRound = unitRound * qty;
       const szMap = { S: 'Size S', M: 'Size M', L: 'Size L', XL: 'Size XL' };
       const msg = `BÁO GIÁ KIM FLORA\n- Mẫu: ${r.name || 'Thiết kế hoa'} (${r.category || 'Hoa tươi'} · ${szMap[r.size] || 'Size M'})\n- Số lượng: ${qty} sản phẩm\n- Đơn giá: ${formatVND(unitRound)}\n- Tổng cộng: ${formatVND(totalRound)}`;
@@ -3303,20 +3304,33 @@
     function updateRecipeProportionsAndBudget(totalCogs, suggestedPrice) {
       const r = state.recipe;
       const groups = { 'Hoa chính': 0, 'Hoa phụ': 0, 'Lá & Cành': 0, 'Phụ liệu & Bình': 0 };
-      let totalQty = 0;
-      r.items.forEach(line => {
+      const quantities = new Map();
+      let totalCost = 0;
+      let missingItems = 0;
+      for (const line of r.items) {
         const inv = state.inventory.find(x => x.id === line.invId);
-        if (!inv) return;
-        groups[inv.category] = (groups[inv.category] || 0) + line.qty;
-        totalQty += line.qty;
-      });
-      const sizeTargets = { S: 15, M: 25, L: 40, XL: 65 };
-      const sz = document.getElementById('recipeSizeInput')?.value || 'M';
-      const fmtQ = n => Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
-      const floraQty = Math.round((groups['Hoa chính'] + groups['Hoa phụ'] + groups['Lá & Cành']) * 100) / 100;
-      const supplyQty = Math.round(groups['Phụ liệu & Bình'] * 100) / 100;
-      document.getElementById('recipeTotalStemsLabel').textContent = `${fmtQ(floraQty)} hoa & lá` + (supplyQty > 0 ? ` + ${fmtQ(supplyQty)} phụ liệu` : '');
-      document.getElementById('recipeStemTargetHint').textContent = `(Gợi ý Size ${sz}: ~${sizeTargets[sz]} cành)`;
+        if (!inv) { missingItems++; continue; }
+        const unit = String(inv.unit || '').trim().toLocaleLowerCase('vi') || 'chưa rõ đơn vị';
+        const qty = Number(line.qty) || 0;
+        quantities.set(unit, (quantities.get(unit) || 0) + qty);
+        const cost = qty * Number(inv.cost || 0);
+        const category = Object.hasOwn(groups, inv.category) ? inv.category : 'Khác';
+        groups[category] = (groups[category] || 0) + cost;
+        totalCost += cost;
+      }
+      const totals = Array.from(quantities, ([unit, qty]) =>
+        qty.toLocaleString('vi-VN', { maximumFractionDigits: 4 }) + ' ' + unit);
+      if (missingItems) totals.push(missingItems + ' dòng thiếu dữ liệu kho');
+      document.getElementById('recipeTotalStemsLabel').textContent = totals.join(' · ') || '0';
+      const bouquet = document.getElementById('recipeCategoryInput').value.startsWith('Bó hoa');
+      const size = document.getElementById('recipeSizeInput');
+      const targets = { S: 15, M: 25, L: 40, XL: 65 };
+      for (const option of size.options) {
+        option.textContent = 'Size ' + option.value + (bouquet ? ' (~' + targets[option.value] + ' cành)' : '');
+      }
+      document.getElementById('recipeStemTargetHint').textContent = bouquet
+        ? 'Số cành không bao gồm nguyên liệu tính theo bó.'
+        : 'Kiểm tra kích thước thực tế trong Bản vẽ kỹ thuật.';
 
       const budget = Number(document.getElementById('recipeBudgetInput')?.value) || 0;
       const bEl = document.getElementById('recipeBudgetStatus');
@@ -3324,7 +3338,7 @@
         const m = clamp(Number(r.marginPct) || 0, 0, 95) / 100;
         const f = clamp(Number(r.channelFeePct) || 0, 0, 80) / 100;
         const d = clamp(Number(r.discountPct) || 0, 0, 90) / 100;
-        const maxCogs = budget > 0 ? Math.max(0, budget * (1 - d) * (1 - m - f)) : 0;
+        const maxCogs = budget > 0 ? Math.max(0, budget * (1 - m - f)) : 0;
         const maxHint = maxCogs > 0 ? ` · Trần giá thành: ${formatVND(Math.round(maxCogs))}` : '';
         if (budget <= 0) bEl.textContent = '';
         else if (!Number.isFinite(suggestedPrice)) bEl.textContent = 'Chưa tính được giá bán để đối chiếu ngân sách.';
@@ -3336,9 +3350,14 @@
       const bar = document.getElementById('recipeGroupRatioBar');
       const leg = document.getElementById('recipeGroupRatioLegend');
       if (bar && leg) {
-        const denom = totalQty || 1;
-        bar.innerHTML = Object.keys(groups).map(k => `<div style="width:${(groups[k]/denom)*100}%;background:${colors[k]}"></div>`).join('');
-        leg.innerHTML = Object.keys(groups).map(k => `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:${colors[k]}"></span>${k}: <strong>${Math.round((groups[k]/denom)*100)}%</strong> (${groups[k]})</span>`).join('');
+        if (!totalCost || missingItems) {
+          bar.replaceChildren();
+          leg.textContent = 'Chưa đủ dữ liệu để tính tỷ trọng chi phí.';
+          return;
+        }
+        const denom = totalCost;
+        bar.innerHTML = Object.keys(groups).map(k => `<div style="width:${(groups[k]/denom)*100}%;background:${colors[k] || "#777"}"></div>`).join('');
+        leg.innerHTML = Object.keys(groups).map(k => `<span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm" style="background:${colors[k] || "#777"}"></span>${k}: <strong>${Math.round((groups[k]/denom)*100)}%</strong> (${formatVND(groups[k])})</span>`).join('');
       }
     }
 
@@ -3383,7 +3402,7 @@
       r.readAsDataURL(f);
     };
     document.getElementById('recipeStepsInput').oninput = (e) => { state.recipe.steps = e.target.value; persist(); };
-    document.getElementById('recipeCategoryInput').onchange = (e) => { state.recipe.category = e.target.value; persist(); };
+    document.getElementById('recipeCategoryInput').onchange = (e) => { state.recipe.category = e.target.value; persist(); renderRecipe(); };
     document.getElementById('recipeSizeInput').onchange = (e) => { state.recipe.size = e.target.value; persist(); renderRecipe(); };
     document.getElementById('recipeBudgetInput').oninput = (e) => { state.recipe.budget = Number(e.target.value) || 0; persist(); renderRecipe(); };
     document.getElementById('btnSaveRecipeSample').onclick = () => {

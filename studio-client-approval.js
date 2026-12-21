@@ -68,7 +68,8 @@
         canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
         canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);
       }else{
-        drawFloralProof(await loadFloralPhoto(type),colors,false,canvas);
+        if(showPersonal)drawPersonal(canvas,false);
+        else drawFloralProof(await loadFloralPhoto(type),colors,false,canvas);
       }
       return canvas.toDataURL('image/jpeg',.83);
     }

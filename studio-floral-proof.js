@@ -45,7 +45,7 @@
       proofNode('floralProofName').textContent=floralProof.types[type];
       const compare=proofNode('floralProofOriginal');
       compare.setAttribute('aria-pressed',String(floralProof.original));
-      compare.textContent=floralProof.original?'Xem bản phối màu':'Xem ảnh mẫu gốc';
+      compare.textContent=floralProof.original?'Xem bản phối màu':type==='upload'?'Xem ảnh gốc':'Xem ảnh mẫu gốc';
       const signature=JSON.stringify([palette.map(s=>[s.id,s.hex]),colors,state.mockupRoles]);
       if(signature===floralProof.controls)return;
       floralProof.controls=signature;
@@ -152,7 +152,124 @@
       ctx.putImageData(next,0,0);
     }
 
+    // Uploaded photos use source swatches, not the fixed masks of the sample arrangements.
+    let personal=null, showPersonal=false;
+    const proofCanvas=proofNode('floralMockupCanvas');
+    function startPhotoProof(img,restore){
+      const scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+      const c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(img.naturalWidth*scale));
+      c.height=Math.max(1,Math.round(img.naturalHeight*scale));
+      const ctx=c.getContext('2d');
+      ctx.drawImage(img,0,0,c.width,c.height);
+      personal={pixels:ctx.getImageData(0,0,c.width,c.height),pairs:[]};
+      showPersonal=true;
+      floralProof.original=false;
+      proofNode('myPhotoTab').hidden=false;
+      proofNode('photoRange').value=70;
+      if(restore)syncPhotoSources();
+      renderFloralMockup();
+    }
+    function syncPhotoSources(){
+      if(!personal)return;
+      personal.pairs=(state.colorMeasurement?.colors||[]).filter(c=>proofHex(c.hex))
+        .map((c,i)=>({hex:c.hex,id:state.palette[i]?.id,index:i}));
+    }
+    function photoTarget(pair){
+      return pair.custom || state.palette.find(s=>s.id===pair.id)?.hex || state.palette[pair.index]?.hex || pair.hex;
+    }
+    function photoControls(){
+      const box=proofNode('photoPairs');
+      box.replaceChildren();
+      personal.pairs.forEach((pair,i)=>{
+        const row=document.createElement('div');
+        const chip=document.createElement('span');
+        chip.style.background=pair.hex;
+        chip.title=pair.hex;
+        const select=document.createElement('select');
+        select.setAttribute('aria-label','Phối lại màu '+pair.hex);
+        select.add(new Option(pair.custom?'Tùy chọn':'Theo bảng',''));
+        select.add(new Option('Giữ nguyên',pair.hex));
+        for(const {hex} of state.palette)select.add(new Option(hex,hex));
+        if(pair.custom)select.value=[...select.options].some(o=>o.value===pair.custom)?pair.custom:'';
+        const picker=document.createElement('input');
+        picker.type='color';picker.value=photoTarget(pair);
+        picker.setAttribute('aria-label','Đổi màu '+pair.hex);
+        select.onchange=()=>{pair.custom=select.value;floralProof.original=false;renderFloralMockup()};
+        picker.oninput=()=>{pair.custom=picker.value;if(floralProof.original){floralProof.original=false;proofNode('floralProofOriginal').setAttribute('aria-pressed','false');proofNode('floralProofOriginal').textContent='Xem ảnh gốc'}queuePhoto()};
+        picker.onchange=()=>renderFloralMockup();
+        row.append(chip,'→',select,picker);
+        box.append(row);
+      });
+    }
+    function queuePhoto(){
+      cancelAnimationFrame(floralProof.frame);
+      proofNode('floralProofExport').disabled=true;
+      floralProof.frame=requestAnimationFrame(()=>{
+        if(!showPersonal)return;
+        drawPersonal(proofCanvas);
+        proofNode('floralProofExport').disabled=floralProof.original;
+      });
+    }
+    function drawPersonal(canvas,original=floralProof.original){
+      const {pixels,pairs}=personal;
+      const {width,height,data}=pixels;
+      canvas.width=width;canvas.height=height;
+      const ctx=canvas.getContext('2d');
+      const radius=Number(proofNode('photoRange').value);
+      const edits=pairs.map(pair=>{
+        const a=hexToRgb(pair.hex),b=hexToRgb(photoTarget(pair));
+        return [a.r,a.g,a.b,b.r-a.r,b.g-a.g,b.b-a.b];
+      }).filter(e=>e[3]||e[4]||e[5]);
+      if(original||!edits.length){ctx.putImageData(pixels,0,0);return}
+      const out=new ImageData(data.slice(),width,height);
+      // Blend RGB offsets from the original each time, preserving local detail.
+      for(let i=0;i<data.length;i+=4){
+        let best=radius*radius,match;
+        for(const e of edits){
+          const d=(data[i]-e[0])**2+(data[i+1]-e[1])**2+(data[i+2]-e[2])**2;
+          if(d<best){best=d;match=e}
+        }
+        if(!match)continue;
+        const t=1-best/(radius*radius),w=t*t*(3-2*t);
+        for(let j=0;j<3;j++)out.data[i+j]+=w*match[3+j];
+      }
+      ctx.putImageData(out,0,0);
+    }
+    proofNode('photoRange').oninput=()=>{floralProof.original=false;renderFloralMockup()};
+    proofCanvas.onclick=event=>{
+      if(!showPersonal)return;
+      const rect=proofCanvas.getBoundingClientRect(),{width,height,data}=personal.pixels;
+      const x=Math.floor((event.clientX-rect.left)*width/rect.width);
+      const y=Math.floor((event.clientY-rect.top)*height/rect.height);
+      const i=(y*width+x)*4;
+      if(!data[i+3])return;
+      const hex='#'+Array.from(data.slice(i,i+3),v=>v.toString(16).padStart(2,'0')).join('');
+      const pairs=personal.pairs;
+      const existing=pairs.find(p=>p.hex.toLowerCase()===hex);
+      if(existing)pairs.splice(pairs.indexOf(existing),1);
+      if(pairs.length>=16){showToast('Đã đủ 16 màu. Đặt lại để chọn vùng mới.','info');return;}
+      pairs.unshift(existing||{hex});
+      floralProof.original=false;
+      renderFloralMockup();
+      proofNode('photoPairs').firstChild.lastChild.focus({preventScroll:true});
+    };
     function renderFloralMockup() {
+      proofNode('photoTools').hidden=!showPersonal;
+      proofNode('mockupRoleMapping').hidden=showPersonal;
+      proofNode('proofHeading').textContent=showPersonal?'Đổi màu trên ảnh':'Vai trò màu';
+      proofNode('floralProofReset').textContent=showPersonal?'Đặt lại':'Tự động';
+      proofCanvas.classList.toggle('personal',showPersonal);
+      if(showPersonal){
+        floralProof.signature='';
+        const {palette,colors}=floralProofColors();
+        paintProofControls('upload',palette,colors);
+        proofNode('floralProofName').textContent='Ảnh của bạn';
+        proofNode('floralProofStatus').textContent='';
+        photoControls();
+        queuePhoto();
+        return;
+      }
       const type=Object.hasOwn(floralProof.types,state.mockupType)?state.mockupType:'bouquet';
       const {palette,colors}=floralProofColors();
       paintProofControls(type,palette,colors);
@@ -180,12 +297,22 @@
 
     for(const button of proofNode('mockupTypeButtons').children){
       button.onclick=()=>{
+        showPersonal=button.dataset.mockup==='upload' && !!personal;
+        floralProof.original=false;
+        if(showPersonal){renderFloralMockup();return}
         state.mockupType=button.dataset.mockup;
         renderFloralMockup();
         persist();
       };
     }
     proofNode('floralProofReset').onclick=()=>{
+      if(showPersonal){
+        syncPhotoSources();
+        personal.pairs.forEach(pair=>pair.custom=pair.hex);
+        proofNode('photoRange').value=70;
+        floralProof.original=false;
+        renderFloralMockup();return;
+      }
       delete state.mockupRoles;
       floralProof.original=false;
       renderFloralMockup();
@@ -197,7 +324,7 @@
     };
     proofNode('floralProofExport').onclick=()=>{
       const canvas=proofNode('floralMockupCanvas');
-      const type=state.mockupType;
+      const type=showPersonal?'anh-cua-ban':state.mockupType;
       canvas.toBlob(blob=>{
         if(!blob)return;
         const link=document.createElement('a');

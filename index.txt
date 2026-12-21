@@ -366,6 +366,7 @@
             <header class="floral-proof-header">
               <h3 id="floralProofTitle" class="font-editorial">5. Mô phỏng bảng màu</h3>
               <div id="mockupTypeButtons" aria-label="Mẫu sản phẩm" role="group">
+                <button type="button" id="myPhotoTab" data-mockup="upload" hidden aria-pressed="false">Ảnh của bạn</button>
                 <button type="button" data-mockup="bouquet" aria-pressed="true">Bó hoa cưới</button>
                 <button type="button" data-mockup="centerpiece" aria-pressed="false">Bình bàn tiệc</button>
                 <button type="button" data-mockup="arch" aria-pressed="false">Cổng hoa</button>
@@ -383,8 +384,14 @@
               </figure>
               <div class="floral-proof-panel">
                 <div class="floral-proof-panel-heading">
-                  <h4>Vai trò màu</h4>
+                  <h4 id="proofHeading">Vai trò màu</h4>
                   <button type="button" id="floralProofReset">Tự động</button>
+                </div>
+                <div id="photoTools" hidden>
+                  <p>Chạm lên ảnh để chọn màu gốc. Bấm ô bên phải để đổi màu hoặc chọn từ bảng phối.</p>
+                  <div id="photoPairs"></div>
+                  <label>Phạm vi màu <input type="range" min="12" max="145" value="70" id="photoRange"></label>
+                  <p>Vùng có màu gần nhau sẽ đổi cùng lúc. Thu hẹp phạm vi nếu màu lan sang nền.</p>
                 </div>
                 <div id="mockupRoleMapping"></div>
                 <button type="button" id="floralProofExport" disabled>Tải ảnh mô phỏng PNG</button>
@@ -1519,6 +1526,7 @@
         colorCanvas.classList.remove('hidden');
         colorZoomTools.classList.remove('hidden');
         updateColorZoom(1,false);
+        startPhotoProof(img,restore);
         document.getElementById('colorUploadPrompt').classList.add('hidden');
         state.currentImageDataUrl = colorCanvas.toDataURL('image/jpeg', 0.85);
         extractColorsFromCanvas(parseInt(document.getElementById('extractCountRange').value, 10));
@@ -1635,6 +1643,7 @@
       extracted.forEach(x => x.imgArea = x.ratio);
 
       state.palette = extracted;
+      syncPhotoSources();
       document.getElementById('baseColorPicker').value = extracted[0].hex;
       document.getElementById('baseColorHex').value = extracted[0].hex;
       renderColorStudio();
@@ -1645,12 +1654,17 @@
     // Upload & Drag-Drop handlers
     document.getElementById('btnTriggerColorUpload').onclick = () => document.getElementById('colorImageInput').click();
     document.getElementById('colorUploadPrompt').onclick = () => document.getElementById('colorImageInput').click();
+    let lastColorFile;
+    function readColorFile(file){
+      const reader = lastColorFile = new FileReader();
+      reader.onload = () => { if(reader===lastColorFile)loadImageToColorStudio(reader.result); };
+      reader.readAsDataURL(file);
+    }
     document.getElementById('colorImageInput').onchange = (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = ev => loadImageToColorStudio(ev.target.result);
-      reader.readAsDataURL(file);
+      readColorFile(file);
+      e.target.value="";
     };
     const dropZone = document.getElementById('colorDropZone');
     dropZone.ondragover = (e) => { e.preventDefault(); dropZone.classList.add('border-[#A65A42]'); };
@@ -1660,9 +1674,7 @@
       dropZone.classList.remove('border-[#A65A42]');
       const file = e.dataTransfer.files[0];
       if (file && file.type.startsWith('image/')) {
-        const reader = new FileReader();
-        reader.onload = ev => loadImageToColorStudio(ev.target.result);
-        reader.readAsDataURL(file);
+        readColorFile(file);
       }
     };
 

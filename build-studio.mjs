@@ -49,7 +49,7 @@ if (!script[1].includes(technicalDrawingMarker)) throw Error('Missing technical 
 script[1] = script[1].replace(technicalDrawingMarker, () => read('studio-technical-drawing.js'));
 const floralProofMarker = '    // Floral product proof renderer';
 if (!script[1].includes(floralProofMarker)) throw Error('Missing floral proof renderer');
-script[1] = script[1].replace(floralProofMarker, () => read('studio-floral-proof.js'));
+script[1] = script[1].replace(floralProofMarker, () => read('studio-photo-recolor.js') + read('studio-floral-proof.js'));
 script[1] = replaceRequired(script[1], '      renderColorAnalysisAndMockup();\n      renderInlineSavedColors();\n      lucide.createIcons();', '      paintSwatchRoles(list);\n      renderColorAnalysisAndMockup();\n      renderInlineSavedColors();\n      lucide.createIcons();');
 script[1] = replaceRequired(script[1], '            palette: JSON.parse(JSON.stringify(state.palette)),\n            image: state.currentImageDataUrl,', '            palette: paletteWithColorRoles(),\n            designType: currentColorDesignType(),\n            image: state.currentImageDataUrl,');
 {

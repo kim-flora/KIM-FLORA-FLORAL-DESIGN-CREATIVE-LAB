@@ -217,23 +217,14 @@
       canvas.width=width;canvas.height=height;
       const ctx=canvas.getContext('2d');
       const radius=Number(proofNode('photoRange').value);
-      const edits=pairs.map(pair=>{
+      // Every source colour competes, edited or not; see studio-photo-recolor.js.
+      const sources=pairs.map(pair=>{
         const a=hexToRgb(pair.hex),b=hexToRgb(photoTarget(pair));
-        return [a.r,a.g,a.b,b.r-a.r,b.g-a.g,b.b-a.b];
-      }).filter(e=>e[3]||e[4]||e[5]);
-      if(original||!edits.length){ctx.putImageData(pixels,0,0);return}
-      const out=new ImageData(data.slice(),width,height);
-      // Blend RGB offsets from the original each time, preserving local detail.
-      for(let i=0;i<data.length;i+=4){
-        let best=radius*radius,match;
-        for(const e of edits){
-          const d=(data[i]-e[0])**2+(data[i+1]-e[1])**2+(data[i+2]-e[2])**2;
-          if(d<best){best=d;match=e}
-        }
-        if(!match)continue;
-        const t=1-best/(radius*radius),w=t*t*(3-2*t);
-        for(let j=0;j<3;j++)out.data[i+j]+=w*match[3+j];
-      }
+        return {rgb:[a.r,a.g,a.b],target:[b.r,b.g,b.b]};
+      });
+      const recolored=original?null:recolorPhotoPixels(data,sources,radius);
+      if(!recolored){ctx.putImageData(pixels,0,0);return}
+      const out=new ImageData(recolored,width,height);
       ctx.putImageData(out,0,0);
     }
     proofNode('photoRange').oninput=()=>{floralProof.original=false;renderFloralMockup()};

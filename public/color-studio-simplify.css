@@ -1,0 +1,15 @@
+/* Phối màu tab, simplified layout (see build-color-studio.mjs). */
+#tab-color .cs-retired { display:none !important; }
+#tab-color #inlineSavedColorsSection { margin-top:1.25rem; }
+/* The score line and the long expert note add reading without changing a choice. */
+#tab-color .floral-report-score,
+#tab-color #colorRolePanel > p,
+#tab-color #colorRoleSummary { display:none; }
+/* Show the three most useful suggestions. */
+#tab-color .floral-report-issues > li:nth-child(n+4) { display:none; }
+/* Per-colour role menus open on request; roles are assigned automatically. */
+#tab-color:not(.cs-roles-open) .sw-role-field { display:none; }
+#tab-color .cs-roles-toggle { font-size:11px; text-decoration:underline; color:#5F6B64; }
+#tab-color .color-assessment .color-ratio-actions { margin:.25rem 0 .75rem; }
+/* With the user's own photo loaded, the stock product mock-ups step aside. */
+#mockupTypeButtons:has(#myPhotoTab:not([hidden])) > [data-mockup]:not([data-mockup="upload"]) { display:none; }

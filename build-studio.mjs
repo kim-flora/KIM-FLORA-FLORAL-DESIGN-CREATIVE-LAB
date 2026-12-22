@@ -2,6 +2,7 @@ import './build-smart-selection.mjs';
 import { palettePixelLimit } from './public/color-model.js';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { buildIcons } from './build-icons.mjs';
+import { simplifyColorStudio } from './build-color-studio.mjs';
 import { execFileSync } from 'node:child_process';
 const read = path => readFileSync(path,'utf8');
 const save = (path,data) => writeFileSync('public/'+path,data);
@@ -168,6 +169,7 @@ html=replaceRequired(html,'https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.
 html=html.replace('Bước 4 – Kết quả Phân tích','Bước 4 – Nhận xét của bạn').replace('Bước 4: Đọc kết quả','Bước 4: Ghi nhận xét').replace('Ẩn/Hiện Nhận xét Tự động','Ẩn/Hiện nhận xét').replace('Nhận định nghiên cứu của bạn (So sánh với máy):','Ghi chú khi đánh dấu');
 html=replaceRequired(html,'</head>','<link rel="stylesheet" href="/moodboard-research.css"><link rel="stylesheet" href="/studio-polish.css"></head>');
 html=polishStudioText(html);
+html=simplifyColorStudio(html);
 save('moodboard-mask.js','export '+read('flower-leaf-samples.js'));
 save('index.html',html);
 const iconSources=[html,...readdirSync('public').filter(f=>f.endsWith('.js')&&f!=='studio-icons.js').map(f=>read('public/'+f))];

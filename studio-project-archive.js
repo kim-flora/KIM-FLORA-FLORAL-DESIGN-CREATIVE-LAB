@@ -196,7 +196,7 @@
       projectElement('projectResultCount').textContent = (results.length + approvals) + ' hồ sơ';
       notice.textContent = legacyError ? 'Chưa đọc được hồ sơ từ kho cũ.'
         : projects.length ? 'Không tìm thấy hồ sơ phù hợp.' : 'Chưa có hồ sơ. Bấm Lưu dự án để lưu bản đầu tiên.';
-      notice.hidden = source === 'approval' || (!legacyError && results.length > 0);
+      notice.hidden = source === 'approval' || (!legacyError && results.length + approvals > 0);
       for (const project of results) {
         const row = projectNode('li', '', 'project-record');
         const content = projectNode('div');

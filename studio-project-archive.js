@@ -187,15 +187,16 @@
       }
       const terms = projectSearchText(projectSearch.value).split(/\s+/).filter(Boolean);
       const source = projectSourceFilter.value;
-      const results = projects.filter(project => {
+      const approvals = renderApprovalLibrary();
+      const results = source === 'approval' ? [] : projects.filter(project => {
         if (source !== 'all' && project.legacy !== (source === 'legacy')) return false;
         const text = projectSearchText([project.name, project.client, project.note, project.materials].join(' '));
         return terms.every(term => text.includes(term));
       });
-      projectElement('projectResultCount').textContent = results.length + ' hồ sơ';
+      projectElement('projectResultCount').textContent = (results.length + approvals) + ' hồ sơ';
       notice.textContent = legacyError ? 'Chưa đọc được hồ sơ từ kho cũ.'
-        : projects.length ? 'Không tìm thấy hồ sơ phù hợp.' : 'Chưa có hồ sơ. Lưu phiên bản đầu tiên từ dự án đang làm.';
-      notice.hidden = !legacyError && results.length > 0;
+        : projects.length ? 'Không tìm thấy hồ sơ phù hợp.' : 'Chưa có hồ sơ. Bấm Lưu dự án để lưu bản đầu tiên.';
+      notice.hidden = source === 'approval' || (!legacyError && results.length + approvals > 0);
       for (const project of results) {
         const row = projectNode('li', '', 'project-record');
         const content = projectNode('div');
@@ -251,7 +252,6 @@
         projectFormValues = values;
       }
       renderProjectList();
-      renderApprovalLibrary();
     }
 
     projectSearch.oninput = renderProjectList;
@@ -260,21 +260,11 @@
       if (event.key === 'kim-flora-lab-projects-v1' || event.key === null) renderProjectList();
     });
 
-    function closeProjectDataMenu() {
-      projectElement('openProjectBackups').closest('details').open = false;
-    }
-
-    projectElement('openProjectBackups').onclick = () => {
-      closeProjectDataMenu();
-      projectElement('openContentBackups').click();
-    };
     projectElement('btnBackupAllJson').onclick = () => {
-      closeProjectDataMenu();
       downloadFile('kim_flora_backup.json', JSON.stringify(state, null, 2), 'application/json');
       showToast('Đã tải bản sao Studio.', 'success');
     };
     projectElement('btnRestoreJson').onclick = () => {
-      closeProjectDataMenu();
       projectElement('restoreJsonInput').click();
     };
     projectElement('restoreJsonInput').onchange = async event => {

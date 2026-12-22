@@ -17,10 +17,18 @@
       return true;
     }
 
+    // Shown inside the saved-records list: it follows the same search box and filter.
     function renderApprovalLibrary(){
-      const list=approvalNode('approvalList'),rows=approvalRows();
+      const list=approvalNode('approvalList'),all=approvalRows();
+      const plain=text=>String(text??'').toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/g,'d');
+      const source=approvalNode('projectSourceFilter')?.value||'all';
+      const terms=plain(approvalNode('projectSearch')?.value).split(/\s+/).filter(Boolean);
+      const rows=all.filter(dossier=>{const text=plain([dossier.title,dossier.client,dossier.notes].join(' '));return terms.every(term=>text.includes(term));});
+      approvalNode('approvalLibrary').hidden=source==='studio'||source==='legacy';
       list.replaceChildren();
       approvalNode('approvalEmpty').hidden=rows.length>0;
+      approvalNode('approvalEmpty').textContent=all.length?'Không tìm thấy hồ sơ duyệt mẫu phù hợp.':'Chưa có hồ sơ duyệt mẫu.';
+      if(approvalNode('approvalLibrary').hidden)return 0;
       for(const dossier of rows){
         const row=document.createElement('li'),label=document.createElement('div');
         const name=document.createElement('strong'),meta=document.createElement('small');
@@ -33,6 +41,7 @@
         open.onclick=()=>{approvalPreviewId=dossier.id;renderApprovalPreview();approvalNode('approvalPreview').showModal();};
         row.append(label,open);list.append(row);
       }
+      return rows.length;
     }
 
     function approvalDimensions(){
@@ -99,7 +108,7 @@
           status.textContent='Chưa lưu được. Kiểm tra trạng thái đồng bộ và thử lại.';return;
         }
         dialog.close();
-        renderApprovalLibrary();
+        (typeof renderProjectList==='function'?renderProjectList():renderApprovalLibrary());
         approvalPreviewId=dossier.id;
         renderApprovalPreview();
         approvalNode('approvalPreview').showModal();
@@ -150,7 +159,7 @@
       if(!dossier||dossier.approvedAt)return;
       const approved={...dossier,approvedAt:new Date().toISOString()};
       if(!saveApprovalDossiers(approvalRows().map(row=>row.id===dossier.id?approved:row)))return;
-      renderApprovalLibrary();
+      (typeof renderProjectList==='function'?renderProjectList():renderApprovalLibrary());
       renderApprovalPreview();
     };
 

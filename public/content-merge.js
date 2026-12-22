@@ -70,10 +70,13 @@ export function mergeContent(base, local, remote) {
   const conflict = () => { conflicted = true; };
   const localValues = merge(decodeLocal(base), decodeLocal(local), decodeLocal(remote), conflict, !base);
   const stores = {};
-  for (const [name, layout] of Object.entries(remote.stores)) {
+  // A database can exist on one side only, e.g. a snapshot taken before it was added.
+  const names = new Set([...Object.keys(remote.stores), ...Object.keys(local.stores)]);
+  for (const name of names) {
+    const layout = {...local.stores[name], ...remote.stores[name]};
     stores[name] = {};
     for (const store of Object.keys(layout)) {
-      const records = source => Object.fromEntries((source?.stores[name][store] ?? [])
+      const records = source => Object.fromEntries((source?.stores?.[name]?.[store] ?? [])
         .map(([key, row]) => [JSON.stringify(key), row]));
       const rows = merge(records(base), records(local), records(remote), conflict, !base);
       stores[name][store] = Object.entries(rows).map(([key, row]) => [JSON.parse(key), row]);
@@ -89,9 +92,10 @@ export function mergeContent(base, local, remote) {
 
 export function sameContent(left, right) {
   if (!same(left.local, right.local)) return false;
-  return Object.entries(left.stores).every(([name, layout]) =>
-    Object.entries(layout).every(([store, rows]) => {
-      const byKey = records => Object.fromEntries(records.map(([key, row]) => [JSON.stringify(key), row]));
-      return same(byKey(rows), byKey(right.stores[name][store]));
-    }));
+  const byKey = records => Object.fromEntries((records ?? []).map(([key, row]) => [JSON.stringify(key), row]));
+  const names = new Set([...Object.keys(left.stores), ...Object.keys(right.stores)]);
+  return [...names].every(name => {
+    const stores = new Set([...Object.keys(left.stores[name] ?? {}), ...Object.keys(right.stores[name] ?? {})]);
+    return [...stores].every(store => same(byKey(left.stores[name]?.[store]), byKey(right.stores[name]?.[store])));
+  });
 }

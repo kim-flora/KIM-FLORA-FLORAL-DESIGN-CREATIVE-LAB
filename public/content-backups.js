@@ -7,7 +7,9 @@ const localKeys = [
 const databases = {
   'kim-flora-color-studio': {formulas:'id'},
   'kim-flora-composition-notes': {reviews:'id'},
-  'kim-flora-photo-projects': {originals:null, versions:'id', catalog:'id'}
+  'kim-flora-photo-projects': {originals:null, versions:'id', catalog:'id'},
+  // Large legacy content moved out of localStorage (see storage-relief.js).
+  'kim-flora-archive': {legacy:null}
 };
 const chunkSize = 480000;
 const requestValue = request => new Promise((resolve,reject)=>{
@@ -181,15 +183,19 @@ async function restore(snapshot) {
     return value;
   };
   for(const [name,layout] of Object.entries(databases)){
+    // Backups made before a database existed leave that database untouched.
+    const saved=snapshot.stores?.[name];
+    if(!saved)continue;
     const db=await connect(name,layout);
     try {
       const tx=db.transaction(Object.keys(layout),'readwrite');
       const done=transactionDone(tx);
       try {
         for(const [store,keyPath] of Object.entries(layout)){
+          if(!Array.isArray(saved[store]))continue;
           const target=tx.objectStore(store);
           target.clear();
-          for(const [key,row] of snapshot.stores[name][store]){
+          for(const [key,row] of saved[store]){
             if(keyPath)target.put(decode(row));
             else target.put(decode(row),key);
           }

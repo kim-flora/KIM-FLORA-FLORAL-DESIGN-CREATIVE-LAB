@@ -943,18 +943,9 @@
       <header class="project-library-header">
         <div>
           <h2 id="projectLibraryTitle" class="font-editorial">Dự án &amp; Lưu trữ</h2>
-          <p>Tìm và mở hồ sơ dự án đã lưu.</p>
+          <p>Mọi hồ sơ đã lưu nằm chung một danh sách. Sao lưu và khôi phục ở nút đám mây trên đầu trang.</p>
         </div>
         <button type="button" id="openStudy" class="project-secondary">Xem mẫu Sắc Lựu</button>
-        <details class="project-data-menu">
-          <summary>Quản lý dữ liệu</summary>
-          <div>
-            <button type="button" id="openProjectBackups">Kho lưu trực tuyến</button>
-            <button type="button" id="btnBackupAllJson">Tải bản sao Studio (JSON)</button>
-            <button type="button" id="btnRestoreJson">Khôi phục Studio từ JSON</button>
-            <input type="file" id="restoreJsonInput" accept=".json,application/json" hidden />
-          </div>
-        </details>
       </header>
 
       <div class="project-library-layout">
@@ -969,10 +960,18 @@
               <option value="all">Tất cả hồ sơ</option>
               <option value="studio">Studio</option>
               <option value="legacy">Kho cũ</option>
+              <option value="approval">Hồ sơ duyệt mẫu</option>
             </select>
           </div>
           <ul id="savedProjectsGrid" class="project-records"></ul>
           <p id="projectListMessage" class="project-list-message" role="status" hidden></p>
+          <section id="approvalLibrary" class="approval-library" aria-labelledby="approvalHeading">
+            <header><div><h3 id="approvalHeading" class="font-editorial">Hồ sơ duyệt mẫu</h3><p>Phương án gửi khách duyệt.</p></div>
+              <button id="approvalNew" class="project-primary" type="button">Tạo hồ sơ</button>
+            </header>
+            <ul id="approvalList" class="approval-list"></ul>
+            <p id="approvalEmpty">Chưa có hồ sơ duyệt mẫu.</p>
+          </section>
         </section>
 
         <aside class="project-library-panel" aria-labelledby="activeProjectHeading">
@@ -986,18 +985,11 @@
             <input id="projClientInput" type="text" />
             <label for="projBriefInput">Ghi chú ý tưởng</label>
             <textarea id="projBriefInput" rows="5"></textarea>
-            <button id="btnSaveFullProject" type="button" class="project-primary">Lưu phiên bản</button>
+            <button id="btnSaveFullProject" type="button" class="project-primary">Lưu dự án</button>
           </div>
         </aside>
       </div>
 
-      <section id="approvalLibrary" class="approval-library" aria-labelledby="approvalHeading">
-        <header><div><h3 id="approvalHeading" class="font-editorial">Hồ sơ duyệt mẫu</h3><p>Lưu phương án gửi khách và đánh dấu mẫu đã chốt để bàn giao sản xuất.</p></div>
-          <button id="approvalNew" class="project-primary" type="button">Tạo hồ sơ</button>
-        </header>
-        <ul id="approvalList" class="approval-list"></ul>
-        <p id="approvalEmpty">Chưa có hồ sơ duyệt mẫu.</p>
-      </section>
       <dialog id="approvalFormDialog" class="project-details approval-dialog" aria-labelledby="approvalFormTitle">
         <h3 id="approvalFormTitle">Tạo hồ sơ duyệt mẫu</h3>
         <form id="approvalForm" class="approval-form">

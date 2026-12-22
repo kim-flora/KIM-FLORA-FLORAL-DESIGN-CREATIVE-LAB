@@ -28,15 +28,26 @@ html = html.replace(
     </div>`
 );
 html = replaceRequired(html, '<!--sync-controls-->', `<span id="contentBackupStatus" class="sync-status hidden xl:inline text-[11px] text-[#5F6B64] max-w-[220px] truncate" role="status"></span>
-        <button type="button" id="openContentBackups" class="p-2 rounded-lg bg-white border border-[#E4DFD5] hover:bg-[#EAE5DC]" title="Kho lưu trực tuyến" aria-label="Kho lưu trực tuyến"><i data-lucide="cloud" class="w-3.5 h-3.5"></i></button>`);
-html = html.replace(/<\/body>(?=\s*<\/html>\s*$)/, `
-<dialog id="contentBackupDialog" class="m-auto w-11/12 max-w-md rounded-xl bg-white p-5">
+        <button type="button" id="openContentBackups" class="p-2 rounded-lg bg-white border border-[#E4DFD5] hover:bg-[#EAE5DC]" title="Sao lưu và khôi phục" aria-label="Sao lưu và khôi phục"><i data-lucide="cloud" class="w-3.5 h-3.5"></i></button>`);
+// One place for backups: the online copies and the JSON file copy. It sits before the
+// Studio script, which wires the JSON buttons when it runs.
+html = replaceRequired(html, '\n  <script>\n', () => `
+<dialog id="contentBackupDialog" class="backup-dialog m-auto w-11/12 max-w-md rounded-xl bg-white p-5">
   <form method="dialog"><button class="float-right underline">Đóng</button></form>
-  <h2 class="mb-3 text-lg font-semibold">Kho lưu trực tuyến</h2>
-  <button type="button" id="loadSharedContent" class="mb-3 mr-3 underline">Tải dữ liệu dùng chung</button>
-  <button type="button" id="saveContentBackup" class="mb-3 underline">Sao lưu ngay</button>
+  <h2 class="mb-1 text-lg font-semibold">Sao lưu và khôi phục</h2>
+  <p class="mb-3 text-xs text-[#5F6B64]">Web tự lưu trực tuyến mỗi khi bạn sửa. Bấm vào một bản bên dưới để khôi phục.</p>
+  <div class="backup-actions mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+    <button type="button" id="saveContentBackup" class="underline">Sao lưu ngay</button>
+    <button type="button" id="loadSharedContent" class="underline">Tải dữ liệu dùng chung</button>
+    <button type="button" id="btnBackupAllJson" class="underline">Tải bản sao về máy (JSON)</button>
+    <button type="button" id="btnRestoreJson" class="underline">Khôi phục từ tệp JSON</button>
+    <input type="file" id="restoreJsonInput" accept=".json,application/json" hidden />
+  </div>
   <ul id="contentBackupHistory" class="max-h-80 space-y-2 overflow-auto"></ul>
-</dialog></body>`);
+</dialog>
+
+  <script>
+`);
 const script = html.match(/<script>([\s\S]*?)<\/script>/);
 if (!script) throw Error('Missing Studio application');
 const colorAssessmentMarker = '    // Color assessment renderer';

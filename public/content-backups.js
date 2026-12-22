@@ -1,4 +1,5 @@
 import {mergeContent,sameContent} from './content-merge.js';
+import {cachedSnapshot,rememberSnapshot,keepSnapshots} from './sync-cache.js';
 
 const localKeys = [
   'kim_flora_lab_v1', 'kim-flora-lab-projects-v1',
@@ -237,10 +238,14 @@ function canRefreshStudio(){
 }
 
 async function readSnapshot(id) {
+  const kept=await cachedSnapshot(id);
+  if(kept)return kept;
   const {data}=await call('?snapshot='+id+'&part=-1');
   const parts=Number(data);
   if(!Number.isInteger(parts) || parts<1 || parts>999)throw Error('Invalid backup manifest');
-  return download({id,parts});
+  const snapshot=await download({id,parts});
+  await rememberSnapshot(id,snapshot);
+  return snapshot;
 }
 
 async function applySnapshot(id, snapshot) {
@@ -290,6 +295,8 @@ function sync(hydration) {
       return false;
     }
     const localId=baseId || hasContent?await upload(local,baseId):null;
+    // The checkpoint copy is this browser's own last snapshot; keep it for the next merge.
+    if(localId&&localId!==baseId)await rememberSnapshot(localId,local);
     let base=baseId?local:null;
     if(baseId&&localId!==baseId){
       try{base=await readSnapshot(baseId);}
@@ -306,6 +313,7 @@ function sync(hydration) {
         ? {snapshot:remote,conflicted:false}
         : mergeContent(base,local,remote);
       const id=snapshot===remote?remoteId:snapshot===local?localId:await upload(snapshot,remoteId);
+      if(snapshot!==remote&&snapshot!==local)await rememberSnapshot(id,snapshot);
       if(id!==head.snapshot){
         try{await call('?head=1',{snapshot:id,revision:head.revision});}
         catch(error){
@@ -334,6 +342,7 @@ function sync(hydration) {
         }
       }
       if(localId)localStorage.setItem(checkpoint,localId);
+      await keepSnapshots([localStorage.getItem(checkpoint),id]);
       if(viewMatches){visibleSnapshot=id;usingLocalCopy=false;}
       succeeded=true;
       status.textContent=conflicted
@@ -442,7 +451,17 @@ document.getElementById('loadSharedContent').onclick=async event=>{
   }finally{control.disabled=false;}
 };
 document.getElementById('saveContentBackup').onclick=()=>sync().then(()=>showHistory()).catch(()=>{});
+let hydrateLater=false;
 window.addEventListener('studio:before-ready',event=>{
+  // With a copy already in this browser, open the Studio at once and bring in
+  // changes from other devices in the background: they are applied only while
+  // nobody is editing, as for changes found later. Downloading the shared
+  // backup first could keep the Studio closed for a minute or more.
+  if(!localStorage.getItem(recovery) && localKeys.some(key=>localStorage.getItem(key)!==null)){
+    hydrateLater=true;
+    status.textContent='Đang đối chiếu với bản trực tuyến…';
+    return;
+  }
   const message=document.getElementById('loginErrorMsg');
   message.textContent='Đã xác thực. Đang mở dữ liệu dùng chung…';
   message.classList.remove('hidden');
@@ -461,7 +480,13 @@ window.addEventListener('studio:before-ready',event=>{
       'Đã xác thực nhưng kho trực tuyến chưa phản hồi. Hãy tải lại trang để thử lại.');
   }));
 });
-window.addEventListener('studio:ready',()=>{enabled=true;if(dirty)schedule();});
+window.addEventListener('studio:ready',()=>{
+  enabled=true;
+  if(hydrateLater){
+    hydrateLater=false;
+    sync({allowed:true,canApply:canRefreshStudio}).catch(()=>{});
+  }else if(dirty)schedule();
+});
 window.addEventListener('studio:storage-saved',schedule);
 window.addEventListener('studio:before-logout',event=>{
   if(!enabled || (!dirty && !active))return;

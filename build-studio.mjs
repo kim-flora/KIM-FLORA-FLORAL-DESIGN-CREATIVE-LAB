@@ -2,8 +2,8 @@ import './build-smart-selection.mjs';
 import { palettePixelLimit } from './public/color-model.js';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { buildIcons } from './build-icons.mjs';
-import { addStorageRelief } from './build-storage-relief.mjs';
 import { execFileSync } from 'node:child_process';
+import { addStorageRelief } from './build-storage-relief.mjs';
 const read = path => readFileSync(path,'utf8');
 const save = (path,data) => writeFileSync('public/'+path,data);
 function replaceRequired(source,search,replacement){

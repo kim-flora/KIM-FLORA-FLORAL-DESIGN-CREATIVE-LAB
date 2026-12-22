@@ -7,9 +7,9 @@
 #tab-color #colorRoleSummary { display:none; }
 /* Show the three most useful suggestions. */
 #tab-color .floral-report-issues > li:nth-child(n+4) { display:none; }
-/* Per-colour role menus open on request; roles are assigned automatically. */
-#tab-color:not(.cs-roles-open) .sw-role-field { display:none; }
-#tab-color .cs-roles-toggle { font-size:11px; text-decoration:underline; color:#5F6B64; }
+/* Roles must be named by the florist before the analysis gives advice. */
+#tab-color .sw-role-field:not(.is-manual) select { border-color:#A65A42; }
+#tab-color .floral-report-pending { padding:.75rem; border:1px dashed #A65A42; border-radius:10px; font-size:13px; line-height:1.5; }
 #tab-color .color-assessment .color-ratio-actions { margin:.25rem 0 .75rem; }
 /* With the user's own photo loaded, the stock product mock-ups step aside. */
 #mockupTypeButtons:has(#myPhotoTab:not([hidden])) > [data-mockup]:not([data-mockup="upload"]) { display:none; }

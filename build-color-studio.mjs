@@ -39,7 +39,5 @@ export function simplifyColorStudio(html) {
   html = replaceOnce(html, '>5. Mô phỏng bảng màu</h3>', '>4. Mô phỏng bảng màu</h3>');
 
   html = replaceOnce(html, '</head>', '<link rel="stylesheet" href="/color-studio-simplify.css"></head>');
-  html = replaceOnce(html, '<script type="module" src="/video-studio-loader.js"></script>',
-    '$&<script type="module" src="/color-studio-simplify.js"></script>');
   return html;
 }

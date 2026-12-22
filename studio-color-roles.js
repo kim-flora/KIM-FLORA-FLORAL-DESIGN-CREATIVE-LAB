@@ -111,7 +111,7 @@
       if(select.dataset.signature===signature)return;
       select.dataset.signature=signature;
       const value=select.value;
-      select.replaceChildren(new Option('Tự động · '+(colorRoleLabel(suggested)||'chưa xác định'),''),
+      select.replaceChildren(new Option('Chưa chọn'+(colorRoleLabel(suggested)?' · gợi ý: '+colorRoleLabel(suggested):''),''),
         ...catalog.map(([key,label])=>new Option(label,key)));
       select.value=value;
     }

@@ -131,11 +131,29 @@
       return section;
     }
 
+    // Colour alone cannot tell flowers from leaves, wrapping paper or ribbon: green
+    // flowers read as foliage and a large mint wrap reads as the main flower. Advice
+    // built on guessed roles is often wrong, so it waits until the florist names
+    // every colour that covers a noticeable share.
+    function unconfirmedColorRoles(){
+      return state.palette.filter(swatch=>colorRoleHex(swatch.hex)&&(Number(swatch.ratio)||0)>=5&&!colorRoleKnown(swatch.colorRole));
+    }
     function renderFloralDesignReport(result){
       const host=assessmentNode('floralDesignReport');
       if(!host)return;
-      const report=floralHierarchyReport(result);
       host.replaceChildren();
+      const open=unconfirmedColorRoles();
+      if(open.length){
+        const note=assessmentElement('div');
+        note.className='floral-report-pending';
+        const lead=assessmentElement('p','Chọn vai trò cho '+open.length+' màu ở mục 2 (hoa chính, hoa phụ, lá, giấy gói, nơ…) để xem nhận xét. Web không tự phân biệt được hoa, lá hay giấy gói chỉ bằng màu.');
+        const chips=assessmentElement('p');
+        open.forEach(swatch=>chips.append(hierarchyChip(swatch.hex),swatch.hex+'  '));
+        note.append(lead,chips);
+        host.append(note);
+        return;
+      }
+      const report=floralHierarchyReport(result);
       if(!report.entries.length){
         host.append(assessmentElement('p','Đặt tỷ lệ lớn hơn 0 cho các màu để phân tích thiết kế.'));
         return;

@@ -590,7 +590,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               <div class="sm:col-span-2">
                 <label class="text-[11px] font-medium text-[#5F6B64]">Tên mẫu / Công thức</label>
-                <input type="text" id="recipeNameInput" value="Bó hoa cưới Terracotta Juliet" class="w-full mt-1 px-2.5 py-1.5 text-xs border border-[#E4DFD5] rounded-lg bg-[#F7F4EF]" />
+                <input type="text" id="recipeNameInput" value="" placeholder="Tên sản phẩm" class="w-full mt-1 px-2.5 py-1.5 text-xs border border-[#E4DFD5] rounded-lg bg-[#F7F4EF]" />
               </div>
               <div>
                 <label class="text-[11px] font-medium text-[#5F6B64]">Kiểu dáng sản phẩm</label>
@@ -1345,26 +1345,12 @@
     }
 
     // ==================== DEFAULT DATA & STATE ====================
-    const DEFAULT_INVENTORY = [
-      { id: 'inv-1', sku: 'FL-ROS-01', name: 'Hoa hồng Juliet (David Austin)', category: 'Hoa chính', unit: 'Cành', cost: 48000, stock: 36, minStock: 12, supplier: 'Dalat Hasfarm' },
-      { id: 'inv-2', sku: 'FL-RAN-02', name: 'Mao lương Ranunculus Cam Đất', category: 'Hoa chính', unit: 'Cành', cost: 42000, stock: 24, minStock: 10, supplier: 'Lâm Đồng Flora' },
-      { id: 'inv-3', sku: 'FL-DAH-03', name: 'Thược dược Dahlia Đỏ Rượu', category: 'Hoa chính', unit: 'Cành', cost: 55000, stock: 18, minStock: 8, supplier: 'Nhập Hà Lan' },
-      { id: 'inv-4', sku: 'FL-ROS-04', name: 'Hồng Kem Dâu Ecuador', category: 'Hoa chính', unit: 'Cành', cost: 38000, stock: 45, minStock: 15, supplier: 'Dalat Hasfarm' },
-      { id: 'inv-5', sku: 'FL-SWP-05', name: 'Đậu thơm Sweet Pea Phấn', category: 'Hoa phụ', unit: 'Cành', cost: 32000, stock: 14, minStock: 10, supplier: 'Nhập Nhật' },
-      { id: 'inv-6', sku: 'FL-COS-06', name: 'Cúc Bướm Cosmos Trắng', category: 'Hoa phụ', unit: 'Bó (10c)', cost: 65000, stock: 8, minStock: 4, supplier: 'Đà Lạt Farm' },
-      { id: 'inv-7', sku: 'FL-AST-07', name: 'Hoa Thanh Liễu / Waxflower', category: 'Hoa phụ', unit: 'Bó', cost: 85000, stock: 6, minStock: 3, supplier: 'Dalat Hasfarm' },
-      { id: 'inv-8', sku: 'LF-EUC-08', name: 'Lá Bạc Eucalyptus Xám Xanh', category: 'Lá & Cành', unit: 'Bó', cost: 75000, stock: 12, minStock: 5, supplier: 'Lâm Đồng Flora' },
-      { id: 'inv-9', sku: 'LF-FER-09', name: 'Lá Dương Xỉ / Asparagus', category: 'Lá & Cành', unit: 'Bó', cost: 45000, stock: 10, minStock: 4, supplier: 'Chợ Hồ Thị Kỷ' },
-      { id: 'inv-10', sku: 'HG-RIB-10', name: 'Ruy băng Lụa Tơ Tằm Terracotta', category: 'Phụ liệu & Bình', unit: 'Cuộn (3m)', cost: 95000, stock: 5, minStock: 3, supplier: 'Kim Silk' },
-      { id: 'inv-11', sku: 'HG-VAS-11', name: 'Bình Gốm Matte Ceramic Thấp', category: 'Phụ liệu & Bình', unit: 'Cái', cost: 240000, stock: 4, minStock: 2, supplier: 'Bát Tràng Studio' },
-      { id: 'inv-12', sku: 'HG-OAS-12', name: 'Xốp Cắm Hoa Oasis MaxLife', category: 'Phụ liệu & Bình', unit: 'Viên', cost: 22000, stock: 40, minStock: 15, supplier: 'Bao Bì Hoa SG' }
-    ];
 
     const DEFAULT_STATE = {
       activeTab: 'color',
       projectName: '',
-      projectClient: 'Lễ Cưới Minh & Linh',
-      projectBrief: 'Tông màu đất ấm áp (Terracotta, Kem bơ, Hồng phấn) cân bằng bởi sắc xanh xám Eucalyptus. Bố cục bất đối xứng tự nhiên.',
+      projectClient: '',
+      projectBrief: '',
       palette: [
         { id: 'sw-1', hex: '#D8B79E', ratio: 38, imgArea: 38, locked: false, name: 'Kem Cát Ấm' },
         { id: 'sw-2', hex: '#B86443', ratio: 24, imgArea: 24, locked: false, name: 'Terracotta Đất Nung' },
@@ -1374,10 +1360,10 @@
       ],
       mockupType: 'bouquet',
       currentImageDataUrl: null,
-      inventory: DEFAULT_INVENTORY,
+      inventory: [],
       recipe: {
-        name: 'Bó hoa cưới Terracotta Juliet',
-        category: 'Bó hoa cưới (Bridal)',
+        name: '',
+        category: 'Bó hoa bất đối xứng',
         batchQty: 1,
         laborPct: 25,
         wastePct: 8,
@@ -1387,20 +1373,10 @@
         discountPct: 0,
         laborMinutes: 0,
         laborRate: 0,
-        items: [
-          { invId: 'inv-1', qty: 7 },
-          { invId: 'inv-2', qty: 6 },
-          { invId: 'inv-4', qty: 5 },
-          { invId: 'inv-5', qty: 4 },
-          { invId: 'inv-8', qty: 2 },
-          { invId: 'inv-10', qty: 1 }
-        ]
+        items: []
       },
       compAnnotations: [],
-      moodboardItems: [
-        { id: 'mb-1', type: 'text', x: 60, y: 40, w: 340, h: 60, rotate: 0, z: 1, text: 'CONCEPT: TERRACOTTA GARDEN', fontSize: 22, color: '#1A2621' },
-        { id: 'mb-2', type: 'note', x: 60, y: 120, w: 260, h: 150, rotate: -2, z: 2, text: 'Điểm nhấn: Hồng Juliet + Ranunculus cam đất.\nLá Eucalyptus tạo độ bay tự do bên trái.' }
-      ],
+      moodboardItems: [],
       designMoodboard: {
         images: [],
         theme: 'Vườn Thu Á Đông Đương Đại',
@@ -1419,7 +1395,7 @@
     };
 
     let state = Object.assign({}, DEFAULT_STATE, safeLoad() || {});
-    if (!state.inventory || !state.inventory.length) state.inventory = DEFAULT_INVENTORY;
+    if (!Array.isArray(state.inventory)) state.inventory = [];
 
     function persist() {
       safeSave({
@@ -2995,11 +2971,15 @@
       const colors=boardState().palette.map(p=>p.hex);
       const z0=boardState().moodboardItems.length+1;
       if(kind==='bouquet'){
+        const title='CONCEPT BÓ HOA · '+(boardState().projectName||'KIM FLORA');
+        // About 34 characters fit on one 22 px line of a 498 px box; a longer project
+        // name wraps, so the strip and notes move down instead of being covered.
+        const titleH=Math.ceil(title.length/34)*30+14, gap=titleH+12;
         boardState().moodboardItems.push(
-          {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:360,h:44,rotate:0,z:z0,text:'CONCEPT BÓ HOA · '+(boardState().projectName||'KIM FLORA'),fontSize:22,color:'#1A2621'},
-          {id:'mb-'+crypto.randomUUID(),type:'palette',x:base.x,y:base.y+56,w:360,h:92,rotate:0,z:z0+1,colors},
-          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x,y:base.y+164,w:240,h:150,rotate:0,z:z0+2,bg:'#FFFBEB',text:'HOA CHÍNH & HOA PHỤ:\n- Hoa chủ đạo:\n- Hoa phụ:\n- Lá đệm:'},
-          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+258,y:base.y+164,w:240,h:150,rotate:0,z:z0+3,bg:'#EEF3EF',text:'GIẤY GÓI, RUY BĂNG & GIÁ:\n- Giấy gói / Tông màu:\n- Ruy băng:\n- Dịp tặng / Ngân sách:'}
+          {id:'mb-'+crypto.randomUUID(),type:'text',x:base.x,y:base.y,w:498,h:titleH,rotate:0,z:z0,text:title,fontSize:22,color:'#1A2621'},
+          {id:'mb-'+crypto.randomUUID(),type:'palette',x:base.x,y:base.y+gap,w:498,h:92,rotate:0,z:z0+1,colors},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x,y:base.y+gap+108,w:240,h:150,rotate:0,z:z0+2,bg:'#FFFBEB',text:'HOA CHÍNH & HOA PHỤ:\n- Hoa chủ đạo:\n- Hoa phụ:\n- Lá đệm:'},
+          {id:'mb-'+crypto.randomUUID(),type:'note',x:base.x+258,y:base.y+gap+108,w:240,h:150,rotate:0,z:z0+3,bg:'#EEF3EF',text:'GIẤY GÓI, RUY BĂNG & GIÁ:\n- Giấy gói / Tông màu:\n- Ruy băng:\n- Dịp tặng / Ngân sách:'}
         );
       }else if(kind==='event'){
         boardState().moodboardItems.push(

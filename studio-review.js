@@ -94,12 +94,16 @@ async function reviewStore(mode,operation){
     tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error);tx.onerror=()=>reject(tx.error);
   });}finally{db.close();}
 }
-function reviewCode(id){return 'BC-'+id;}
+// Saved reviews are keyed by the time they were saved; name them by that time.
+function reviewCode(id){
+  const date=new Date(id);
+  return Number.isNaN(date.getTime())?'Bố cục '+id:'Bố cục '+date.toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+}
 async function listReviews(){
   try{
     const keys=await reviewStore('readonly',store=>store.getAllKeys());
     choices.replaceChildren(...keys.reverse().map(id=>{
-      const button=reviewNode('button',reviewCode(id),reviewButtonClass+' mono-num text-left w-full');
+      const button=reviewNode('button',reviewCode(id),reviewButtonClass+' text-left w-full');
       button.type='button';
       button.title=new Date(id).toLocaleString('vi-VN');
       button.onclick=async()=>{
@@ -107,7 +111,7 @@ async function listReviews(){
           const record=await reviewStore('readonly',store=>store.get(id));
           const dialog=reviewNode('dialog','','rounded-xl border p-4 space-y-2');
           dialog.style.cssText='margin:auto;width:min(38rem,95vw);max-height:85vh;overflow:auto';
-          const title=reviewNode('h3',reviewCode(id),'text-sm font-semibold mono-num');
+          const title=reviewNode('h3',reviewCode(id),'text-sm font-semibold');
           title.id='compReviewTitle';
           dialog.setAttribute('aria-labelledby',title.id);
           const close=reviewNode('button','Đóng',reviewButtonClass);

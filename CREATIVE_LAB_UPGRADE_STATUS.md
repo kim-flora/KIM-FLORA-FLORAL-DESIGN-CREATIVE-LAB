@@ -8,7 +8,7 @@ Quy ước: DONE = đã chạy và kiểm thử; PARTIAL = làm một phần; CH
 |---|---|---|
 | 01 Phối màu | Floral Color Studio, tách màu, vai trò/phân cấp màu (studio-color-*.js) | CHƯA RÀ chi tiết mask vùng, A/B/C |
 | 02 Bố cục | Phân tích bố cục: chọn ảnh, bút vẽ tự do, nhận xét; studio-composition-measure.js | CHƯA RÀ |
-| 03 Moodboard | Moodboard tự do, api/moodboard.js | CHƯA RÀ nhiều trang/phiên bản/PDF |
+| 03 Moodboard | Moodboard tự do | CHƯA RÀ nhiều trang/phiên bản/PDF |
 | 04 Chỉnh ảnh | floral-editor/adjust/effects/selection (HSL, curve, mask) | CHƯA RÀ batch, export |
 | 05 Định mức & Giá | Công thức, kho, giá thành, biên LN, ảnh thành phẩm | PARTIAL — xem dưới |
 | 06 Kho | Kho nguyên liệu (SKU, tồn, giá) | CHƯA RÀ lô/FEFO/nhật ký |

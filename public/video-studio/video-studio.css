@@ -382,3 +382,9 @@
 .vs-chip-radio{display:inline-flex;align-items:center;gap:2px;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;background:#fff;cursor:pointer}
 .vs-chip-radio input{margin:0}
 .vs-auto-notes{margin:4px 0 8px;padding-left:18px;font-size:12px;color:var(--muted)}
+
+/* Phones: stack the player controls so the clock and selects stay inside the card. */
+@media (max-width:560px){
+  .vs-transport{grid-template-columns:minmax(0,1fr);justify-items:center}
+  .vs-transport-right{justify-content:center}
+}

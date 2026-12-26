@@ -151,12 +151,18 @@
     function openSavedProject(project) {
       const {record} = project;
       if(sampleBoard){showStudy(null);if(sampleBoard)return;document.querySelector('[data-tab="projects"]').click();}
-      state.projectName = project.name;
-      state.projectClient = project.client ?? '';
-      state.projectBrief = project.note ?? '';
-      state.palette = structuredClone(record.palette ?? state.palette);
-      state.recipe = structuredClone(applyDefaults(DEFAULT_STATE.recipe, record.recipe ?? state.recipe));
-      state.compAnnotations = structuredClone(record.compAnnotations ?? []);
+      const previous = state;
+      state = {
+        ...state,
+        projectName: project.name,
+        projectClient: project.client ?? '',
+        projectBrief: project.note ?? '',
+        palette: structuredClone(record.palette ?? state.palette),
+        recipe: structuredClone(applyDefaults(DEFAULT_STATE.recipe, record.recipe ?? state.recipe)),
+        compAnnotations: structuredClone(record.compAnnotations ?? [])
+      };
+      // Without this the opened project is gone after a reload.
+      try { persist(); } catch { state = previous; return; }
       projectFormValues = undefined;
       renderProjectsArchive();
       renderColorStudio();

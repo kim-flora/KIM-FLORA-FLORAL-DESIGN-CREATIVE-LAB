@@ -123,3 +123,12 @@ body,button,input,select,textarea,.flora-editor,.ps-editor,#tab-designmood[data-
   .color-summary-roles > div { grid-template-columns:1fr auto }
   .color-summary-roles small { grid-column:1/-1 }
 }
+
+/* Keep the whole photo visible: a landscape canvas is wider than its column. */
+#compCanvas { max-width:100%; height:auto }
+/* On phones the colour code and percentage need room to be readable. */
+@media(max-width:639px){
+  #swatchList .grid-cols-12 > .sw-hex { grid-column:span 6 / span 6 }
+  #swatchList .grid-cols-12 > .sw-hex ~ div { grid-column:span 6 / span 6 }
+  #swatchList .grid-cols-12 > .sw-name { grid-column:1 / -1; order:3 }
+}

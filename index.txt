@@ -2794,7 +2794,7 @@
       if(!state.inventory.some(item=>item.id===invId))return;
       const qty = positiveQty(document.getElementById('recipeAddQty').value);
       const existing = state.recipe.items.find(x => x.invId === invId);
-      if (existing) existing.qty += qty;
+      if (existing) existing.qty = Math.round((existing.qty + qty) * 100) / 100;
       else state.recipe.items.push({ invId, qty });
       persist(); renderRecipe();
     };
